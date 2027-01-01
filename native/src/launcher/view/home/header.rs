@@ -11,6 +11,7 @@ fn tool_name(h: &Home, i: HeaderTool) -> String {
         HeaderTool::Grid => format!("Grid size: {}", h.density.label()),
         HeaderTool::Primary => "Menu".into(),
         HeaderTool::Quick => "Quick controls".into(),
+        HeaderTool::Category => "Programs / Videos".into(),
     }
 }
 
@@ -62,6 +63,42 @@ fn control(d: &mut Draw, h: &Home, i: HeaderTool, r: Rect) {
                 d.glyph("arrow-left-bold", r.x(), r.y(), size, ink);
             }
         }
+        HeaderTool::Category => {
+            let p = d.p;
+            let half = r.w() * 0.5;
+            let track = Rect::centered(r.x(), r.y(), r.w(), d.panel.pick(76., 64.));
+            let radius = track.h() * 0.5;
+            d.round(track, radius, p.pick(alpha(p.ink, 24), alpha(BLACK, 92)));
+            d.edge(track, radius, alpha(p.ink, 26), 1.5);
+            for (video, label, offset) in [(false, "Programs", -0.5), (true, "Videos", 0.5)] {
+                let part = Rect::centered(r.x() + offset * half, r.y(), half, r.h());
+                let active = (h.b.tab() == &browser::Tab::Videos) == video;
+                let hit = Hit::Category(video);
+                let face = Rect::centered(part.x(), part.y(), half, track.h()).inset(6.);
+                let face_radius = face.h() * 0.5;
+                if active {
+                    d.round(
+                        face.offset(0., 3.),
+                        face_radius,
+                        alpha(BLACK, p.pick(28, 70)),
+                    );
+                    d.round(face, face_radius, p.pick(WHITE, mix(p.tile, WHITE, 0.09)));
+                    if selected {
+                        d.edge(face, face_radius, p.accent, 3.5);
+                    }
+                } else if h.focus.pressed == hit {
+                    d.round(face, face_radius, alpha(p.ink, 20));
+                }
+                let size = d.panel.pick(31., 28.);
+                d.fit(
+                    label,
+                    (part.x(), part.y() + size * 0.35),
+                    TextStyle::bold(size, if active { p.ink } else { p.muted }, Align::Center),
+                    face.w() - 32.,
+                );
+                d.node(Node::new(hit, part, label).selected(selected && active));
+            }
+        }
     }
 }
 
@@ -89,7 +126,12 @@ fn header_controls(d: &mut Draw, h: &Home, rects: &[Rect; controls::COUNT]) {
         return;
     }
     control(d, h, HeaderTool::Primary, rects[HeaderTool::Primary]);
-    control(d, h, HeaderTool::Grid, rects[HeaderTool::Grid]);
+    if rects[HeaderTool::Category].valid() {
+        control(d, h, HeaderTool::Category, rects[HeaderTool::Category]);
+    }
+    if rects[HeaderTool::Grid].valid() {
+        control(d, h, HeaderTool::Grid, rects[HeaderTool::Grid]);
+    }
     let right = if rects[HeaderTool::Sort].valid() {
         control(d, h, HeaderTool::Sort, rects[HeaderTool::Sort]);
         rects[HeaderTool::Sort].l
@@ -109,6 +151,9 @@ fn header_controls(d: &mut Draw, h: &Home, rects: &[Rect; controls::COUNT]) {
     }
     if panel.single {
         control(d, h, HeaderTool::Quick, rects[HeaderTool::Quick]);
+    }
+    if h.b.tab() == &browser::Tab::Videos {
+        super::videos::list(d, h);
     }
 }
 
@@ -153,6 +198,9 @@ pub(super) fn position_caption(h: &Home, layout: &mut Layout, row_top: Option<f3
 }
 
 fn caption(d: &mut Draw, h: &Home, layout: Layout) {
+    if h.b.tab() == &browser::Tab::Videos && h.grid_focus() {
+        return;
+    }
     let area = Controls::caption_area(layout);
     let middle = (area.x(), layout.caption_y);
     if let SurfaceFocus::Tool(i) = h.b.surface() {
@@ -168,6 +216,8 @@ fn caption(d: &mut Draw, h: &Home, layout: Layout) {
             }
         };
         d.bubble(&label, None, middle, area, false);
+    } else if grid::named_tiles(d.p, layout) {
+        // The tile already carries its name.
     } else if let Some(item) = h.b.highlighted() {
         let in_grid = !h.b.tray_focused();
         let pointed = in_grid && !layout.header_caption;
@@ -223,7 +273,7 @@ pub(super) fn draw_quick_jump(d: &mut Draw, h: &Home, layout: Layout) {
 
 /// Paints only the header controls for a stationary grid page.
 pub fn draw_grid_header(d: &mut Draw, h: &Home, layout: Layout) {
-    let rects = Controls::library(layout).rects;
+    let rects = Controls::for_browser(layout, &h.b).rects;
     header_controls(d, h, &rects);
 }
 

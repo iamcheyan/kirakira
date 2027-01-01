@@ -187,7 +187,7 @@ impl Node {
             Hit::Tile(i) => browser.items().get(i) == Some(&self.key),
             Hit::Tray(i) => browser.tray_keys().get(i) == Some(&self.key),
             Hit::App(i) => browser.app_keys().get(i) == Some(&self.key),
-            Hit::Artwork | Hit::Favorite => {
+            Hit::Artwork | Hit::Favorite | Hit::PreviewOpen | Hit::PreviewOptions => {
                 browser.highlighted().is_some_and(|e| e.key == self.key)
             }
             _ => true,

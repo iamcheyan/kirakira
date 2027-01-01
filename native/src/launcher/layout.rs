@@ -272,6 +272,8 @@ pub struct Layout {
     pub header_caption: bool,
     pub caption_y: f32,
     pub shift: f32,
+    /// Home fills the panel without a dock; the caption sits at this inset.
+    bottom_inset: Option<f32>,
 }
 impl Layout {
     pub const FOCUS_GROWTH: f32 = 0.08;
@@ -329,6 +331,7 @@ impl Layout {
             header_caption: false,
             caption_y: r.t + panel.header_height() + 48.,
             shift: r.x() - panel.w * 0.5,
+            bottom_inset: None,
         }
     }
     pub fn cover_pixels(self) -> u16 {
@@ -382,8 +385,10 @@ impl Layout {
         let left = if side { panel.art_edge() } else { panel.inset };
         let margin = if side { 12. } else { 32. };
         let pitch = (panel.w - panel.inset - left - 2. * margin) / columns as f32;
+        let bottom_inset = panel.pick(72., 64.);
+        let caption_band = panel.pick(32., 28.);
         let top = panel.header_height();
-        let height = panel.page_dots_y() - 24. - top;
+        let height = panel.h - bottom_inset - caption_band - top;
         // Keep adjacent tiles within the focus animation's travel limits.
         let step = (height / rows as f32).min(Self::SLIDE_Y);
         let pitch = pitch.min(step * 1.15).min(Self::SLIDE_X);
@@ -408,9 +413,9 @@ impl Layout {
             raised: RowLifts::default(),
             lift: 0.,
             header_caption: true,
-            caption_y: top * 0.5,
-            // Keep the dock and its controller hints aligned with other tabs.
+            caption_y: panel.h - bottom_inset,
             shift: if side { 277. } else { 0. },
+            bottom_inset: Some(bottom_inset),
         }
     }
     fn collection(panel: Panel, density: Density, has_art: bool) -> Self {
@@ -451,6 +456,7 @@ impl Layout {
             raised: RowLifts::default(),
             lift: 0.,
             shift,
+            bottom_inset: None,
         }
     }
     fn place_rows(&mut self) {
@@ -505,8 +511,24 @@ impl Layout {
     pub fn bounds(self) -> Rect {
         self.folder.unwrap_or(self.panel.screen())
     }
+    pub fn home_grid(self) -> bool {
+        self.bottom_inset.is_some()
+    }
     pub fn page_dots_y(self) -> f32 {
-        self.folder.map_or(self.panel.page_dots_y(), |r| r.b - 42.)
+        if let Some(r) = self.folder {
+            r.b - 42.
+        } else if self.home_grid() {
+            self.caption_y
+        } else {
+            self.panel.page_dots_y()
+        }
+    }
+    pub fn grid_clip_bottom(self) -> f32 {
+        if self.bottom_inset.is_some() {
+            self.panel.h - self.bottom_inset.unwrap_or(0.)
+        } else {
+            self.panel.dock()
+        }
     }
     pub fn capacity(self) -> usize {
         (self.grid.columns * self.grid.rows) as usize
@@ -782,6 +804,13 @@ mod tests {
                             b.layout_fixture(b.items_count(), art);
                             let layout = Layout::library(panel, &b, d);
                             if b.home() {
+                                let first = layout.tile(0).x();
+                                let last = layout.tile(layout.grid.columns as usize - 1).x();
+                                let caption =
+                                    crate::launcher::controls::Controls::caption_area(layout);
+                                assert!((caption.x() - (first + last) * 0.5).abs() < 0.01);
+                                assert!(layout.caption_y > layout.grid_clip_bottom() - 0.01);
+                                assert!(layout.page_dots_y() < panel.header_height());
                                 let focus = layout
                                     .tile(0)
                                     .enlarge(1. + Layout::FOCUS_GROWTH)
@@ -798,7 +827,7 @@ mod tests {
                                     r.l > 0.
                                         && r.r < panel.w
                                         && r.t > panel.header_height()
-                                        && r.b < panel.dock(),
+                                        && r.b < layout.grid_clip_bottom(),
                                     "{layout:?} {r:?}"
                                 );
                             }

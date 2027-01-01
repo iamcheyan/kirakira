@@ -6,6 +6,7 @@ fn collection_icon(tab: &Tab) -> &'static str {
         Tab::Favorites => "heart-fill",
         Tab::Recent => "clock-counter-clockwise-bold",
         Tab::Apps => "squares-four-fill",
+        Tab::Videos => "folder-open-fill",
         Tab::Folder(_) | Tab::Home | Tab::All => "folder-open-fill",
     }
 }
@@ -27,6 +28,7 @@ pub(super) fn empty(d: &mut Draw, h: &Home, layout: Layout) {
         (Some(_), _) => "Add your games",
         (None, Tab::Favorites) => "No favorites yet",
         (None, Tab::Apps) => "No apps available",
+        (None, Tab::Videos) => "No videos yet",
         (None, Tab::Recent) => "Nothing played yet",
         (None, Tab::Search) => "No matching games",
         (None, Tab::Home | Tab::All | Tab::Folder(_)) => "Empty folder",
@@ -37,7 +39,7 @@ pub(super) fn empty(d: &mut Draw, h: &Home, layout: Layout) {
             Tab::Favorites => "Hold a game, app or shortcut to add it to favorites.",
             Tab::Recent => "Games you open will appear here.",
             Tab::Search => "Change your filters or try another title.",
-            Tab::Apps => "",
+            Tab::Apps | Tab::Videos => "",
             Tab::Folder(_) | Tab::Home | Tab::All => "Open a game or app’s options to add it here.",
         },
     };
@@ -67,6 +69,7 @@ pub(super) fn empty(d: &mut Draw, h: &Home, layout: Layout) {
             match b.tab() {
                 Tab::Search => "Change filters",
                 Tab::Apps => "Back to Home",
+                Tab::Videos => "Back to Home",
                 Tab::Home | Tab::All | Tab::Folder(_) | Tab::Recent | Tab::Favorites => {
                     "Browse games"
                 }
@@ -99,6 +102,10 @@ pub(super) fn empty(d: &mut Draw, h: &Home, layout: Layout) {
 
 pub(super) fn artwork(d: &mut Draw, h: &Home) {
     let b = &h.b;
+    if b.tab() == &Tab::Videos {
+        super::videos::preview(d, h);
+        return;
+    }
     let (row, current) = b.highlighted_row();
     let count = row.len();
     let mut over_photo = false;
@@ -116,6 +123,15 @@ pub(super) fn artwork(d: &mut Draw, h: &Home) {
         }
         if count > 1 {
             d.tree.pages = Some((true, true));
+        }
+        if d.p.shelf()
+            && !d.panel.single
+            && !over_photo
+            && d.show_focus
+            && !b.moving()
+            && b.highlighted().is_some_and(|item| item.rom().is_none())
+        {
+            super::videos::program_actions(d, h);
         }
     } else {
         // The grid owns the instructions and action. Keep the folder here.

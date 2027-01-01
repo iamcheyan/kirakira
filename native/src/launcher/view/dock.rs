@@ -1,5 +1,6 @@
 //! The Apps button and pinned tiles are interactive. Controller cues have no hit area.
 use super::{controls::Dock, *};
+use crate::launcher::video_grid::VideoGrid;
 use crate::launcher::{
     home::Home,
     interaction::{DockButton, DockTarget},
@@ -7,12 +8,19 @@ use crate::launcher::{
 
 pub(super) fn footer(d: &mut Draw, h: &Home, layout: Layout) {
     let b = &h.b;
+    if b.tab() == &crate::library::browser::Tab::Videos {
+        return;
+    }
     let dock = Dock::new(layout, b);
     let mid = dock.frame.x();
-    let cy = if b.folder() {
+    let cy = if layout.home_grid() {
+        layout.caption_y
+    } else if b.folder() {
         layout.bounds().b - 64.
-    } else {
+    } else if dock.frame.valid() {
         dock.frame.y()
+    } else {
+        layout.page_dots_y()
     };
     if b.moving() {
         d.tree.pages = (b.pages() > 1).then_some((true, true));
@@ -42,10 +50,21 @@ pub(super) fn footer(d: &mut Draw, h: &Home, layout: Layout) {
         return;
     }
     if b.pages() > 1 && h.grid_focus() && h.focus.jump.is_none_or(|(_, until)| until <= d.now) {
-        d.page_dots(mid, layout.page_dots_y(), b.page_index(), b.pages());
+        let x = if layout.home_grid() {
+            let n = b.pages().min(7);
+            let left = if super::home::named_tiles(d.p, layout) {
+                VideoGrid::margin(d.panel) + 11.
+            } else {
+                layout.panel.inset + 172.
+            };
+            left + (n as f32 - 1.) * 18.
+        } else {
+            mid
+        };
+        d.page_dots(x, layout.page_dots_y(), b.page_index(), b.pages());
     }
     dock_cues(d, h, layout, cy);
-    if b.folder() {
+    if b.folder() || (b.home() && !b.moving()) {
         return;
     }
     draw_tray(d, h, dock);
@@ -185,13 +204,39 @@ fn dock_cues(d: &mut Draw, h: &Home, layout: Layout, y: f32) {
         255
     };
     // Anchor to the library or folder sheet edges, independent of the tray's width and page count.
-    let inset = d.panel.pick(53., 55.);
+    let inset = if layout.home_grid() {
+        // Line the keys up with the outer edges of the cards.
+        d.panel.inset + d.panel.pick(105., 82.)
+    } else {
+        d.panel.pick(53., 55.)
+    };
     let (left_x, right_x, cue_y) = if let Some(r) = layout.folder {
         (r.l + 58., r.r - 58., r.b - 52.)
     } else {
         (layout.shift * 2. + inset, d.panel.w - inset, y)
     };
     let buttons = ButtonStyle::read(h);
+    if super::home::named_tiles(d.p, layout) {
+        let all = [
+            (Button::Y, "Options"),
+            (Button::X, "Details"),
+            (Button::Confirm, "Open"),
+        ];
+        let mut right_x = d.panel.w - VideoGrid::margin(d.panel);
+        if opacity < 255 {
+            d.layer(Rect::new(0., y - 30., d.panel.w, y + 30.), opacity);
+        }
+        for (i, (button, label)) in all.into_iter().enumerate() {
+            if i == 1 && cues == DockCues::Y {
+                continue;
+            }
+            right_x = buttons.text_hint(d, button, label, right_x, y);
+        }
+        if opacity < 255 {
+            d.restore();
+        }
+        return;
+    }
     if cues == DockCues::XY {
         buttons.dock_hint(d, Button::X, left_x, cue_y, opacity);
     }
@@ -199,6 +244,26 @@ fn dock_cues(d: &mut Draw, h: &Home, layout: Layout, y: f32) {
 }
 
 impl ButtonStyle {
+    /// An outlined key and its action, laid out leftwards from `right`.
+    pub(super) fn text_hint(
+        &self,
+        d: &mut Draw,
+        button: Button,
+        label: &str,
+        right: f32,
+        y: f32,
+    ) -> f32 {
+        let (size, radius) = (24., 17.);
+        d.label(
+            label,
+            (right, y + size * 0.34),
+            TextStyle::bold(size, d.p.muted, Align::Right),
+        );
+        let x = right - d.width(label, size) - 12. - radius;
+        d.ring(x, y, radius, alpha(d.p.ink, 120), 2.);
+        self.symbol(d, button, x, y, radius, Some(d.p.ink));
+        x - radius - 32.
+    }
     fn dock_hint(&self, d: &mut Draw, button: Button, x: f32, y: f32, opacity: u8) {
         if opacity < 255 {
             d.layer(Rect::square(x, y, 80.), opacity);

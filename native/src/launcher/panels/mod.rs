@@ -19,6 +19,7 @@ pub mod items;
 pub mod quick;
 pub mod search;
 pub mod sessions;
+pub mod videos;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClearTarget {
@@ -32,6 +33,7 @@ pub enum Document {
     Extra,
     Screenshots,
     Track,
+    Videos,
     Image(Custom),
     Export,
     Import,
@@ -127,6 +129,11 @@ pub enum CloseAllMode {
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum Command {
     Back,
+    VideoToggle(PathBuf),
+    VideoSort(crate::library::videos::VideoSort),
+    VideoForget,
+    VideoDeleteConfirm(PathBuf),
+    VideoDelete(PathBuf),
     Submit,
     Route(Route),
     Pick(Document),

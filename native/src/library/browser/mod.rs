@@ -35,6 +35,7 @@ pub enum HeaderTool {
     Grid,
     Quick,
     Sort,
+    Category,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DockButton {
@@ -69,6 +70,7 @@ use store::CatalogIndex;
 pub enum Tab {
     #[default]
     Home,
+    Videos,
     Apps,
     All,
     Favorites,
@@ -80,6 +82,7 @@ impl Tab {
     pub fn parse(key: &str) -> Self {
         match key {
             HOME => Self::Home,
+            ":videos" => Self::Videos,
             APPS => Self::Apps,
             ALL => Self::All,
             FAVORITES => Self::Favorites,
@@ -91,6 +94,7 @@ impl Tab {
     pub fn as_key(&self) -> &str {
         match self {
             Self::Home => HOME,
+            Self::Videos => ":videos",
             Self::Apps => APPS,
             Self::All => ALL,
             Self::Favorites => FAVORITES,
@@ -163,7 +167,7 @@ impl Browser {
         self.nav.version()
     }
     pub fn has_art(&self) -> bool {
-        self.nav.has_art()
+        self.tab() != &Tab::Videos && self.nav.has_art()
     }
     pub fn items(&self) -> &[String] {
         self.nav.items()
@@ -278,13 +282,16 @@ impl Browser {
         self.entry(self.tab().as_key()).filter(|e| e.folder())
     }
     pub fn home(&self) -> bool {
-        self.tab() == &Tab::Home
+        matches!(self.tab(), Tab::Home | Tab::Videos)
     }
     pub fn sortable(&self) -> bool {
         (self.home() || self.view.shelf.custom(self.tab().as_key()))
             && !self.entry_at(self.items(), 0).is_some_and(Entry::is_setup)
     }
     pub fn empty(&self, access: bool, reading: bool) -> Option<Empty> {
+        if self.tab() == &Tab::Videos {
+            return None;
+        }
         if !self.store.loaded {
             return Some(if reading {
                 Empty::Scanning
@@ -314,6 +321,7 @@ impl Browser {
     pub fn title(&self) -> String {
         match self.tab() {
             Tab::Home => "Home".into(),
+            Tab::Videos => "Videos".into(),
             Tab::Apps => "Apps".into(),
             Tab::All => "All games".into(),
             Tab::Favorites => "Favorites".into(),
@@ -373,6 +381,7 @@ impl Browser {
     fn project_tab(&mut self, mut tab: Tab) -> Row {
         let mut items = match &tab {
             Tab::Home => self.home_items(),
+            Tab::Videos => Vec::new(),
             Tab::Apps => self.store.apps.clone(),
             Tab::All => self.store.games.clone(),
             Tab::Favorites => self.store.favorites(),

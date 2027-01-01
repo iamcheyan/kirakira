@@ -54,6 +54,14 @@ pub enum Hit {
     Tile(usize),
     Tray(usize),
     Tool(HeaderTool),
+    Category(bool),
+    Video(usize),
+    VideoOptions(usize),
+    PreviewOpen,
+    PreviewOptions,
+    VideoPreviewPlay,
+    VideoPreviewWatched,
+    VideoPreviewOptions,
     Status(StatusButton),
     Page(i32),
     Favorite,
@@ -142,7 +150,7 @@ impl Focus {
     pub fn sync(&mut self, b: &Browser, width: f32, now: i64) {
         self.pager
             .animate(width, now.saturating_sub(self.settled_at));
-        if self.pager.duration_ms == 0 {
+        if self.pager.duration_ms == 0 && b.tab() != &crate::library::browser::Tab::Videos {
             self.pager.selected = b.page_index() as i32;
         }
     }

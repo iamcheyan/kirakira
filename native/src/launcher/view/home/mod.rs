@@ -15,6 +15,7 @@ use crate::{
 mod empty;
 mod grid;
 mod header;
+mod videos;
 use empty::{artwork, empty};
 pub use grid::*;
 pub use header::{caption_bounds, draw_grid_caption, draw_grid_dock, draw_grid_header};
@@ -32,20 +33,21 @@ pub fn particles_area(h: &Home, slot: usize) -> Rect {
         panel.below_header()
     } else {
         let rects = Controls::library(h.layout()).rects;
-        Rect::new(0., rects[HeaderTool::Primary].b, panel.w, panel.dock() - 2.)
+        Rect::new(
+            0.,
+            rects[HeaderTool::Primary].b,
+            panel.w,
+            h.layout().grid_clip_bottom() - 2.,
+        )
     }
 }
 
 /// Paint Home behind the sheet without exposing its controls to touch or TalkBack.
 pub fn draw_folder_background(d: &mut Draw, h: &Home, layout: Layout) {
     let Some(r) = layout.folder else {
-        if layout.header_caption && h.b.items_count() != 0 {
-            shelf_tray(d, layout);
-        }
         return;
     };
     let home = Layout::home(d.panel, h.density, true);
-    shelf_tray(d, home);
     for (i, key) in h.b.home_backdrop(home.capacity()).iter().enumerate() {
         if let Some(item) = h.b.entry(key) {
             d.tile(item, home.tile(i), false, h.running.suspended.contains(key));
@@ -56,42 +58,17 @@ pub fn draw_folder_background(d: &mut Draw, h: &Home, layout: Layout) {
     d.sheet(r);
 }
 
-/// A shallow recess behind the Home grid. It stays put while pages turn.
-fn shelf_tray(d: &mut Draw, layout: Layout) {
-    if !d.p.shelf() {
-        return;
-    }
-    let first = layout.tile(0);
-    let last = layout.tile(layout.capacity() - 1);
-    let x = ((layout.pitch - layout.size) * 0.5).clamp(12., 44.);
-    let y = ((layout.step - layout.size) * 0.5).clamp(8., 44.);
-    let r = Rect::new(first.l - x, first.t - y, last.r + x, last.b + y);
-    let radius = layout.size * 0.15 + x.min(y);
-    d.round(r.offset(0., 2.5), radius, alpha(WHITE, d.p.pick(220, 22)));
-    d.gradient(
-        r,
-        radius,
-        &d.p.pick(
-            [
-                0xf0d3cec8, 0xf0dedad5, 0xf0e1ddd9, 0xf0e3e0dc, 0xf0e5e2de, 0xf0e6e3df,
-            ],
-            [
-                0xf00e0f10, 0xf0131415, 0xf0151617, 0xf0161718, 0xf0171819, 0xf018191b,
-            ],
-        ),
-    );
-    d.edge(r, radius, d.p.pick(0x24554c42, 0x50000000), 1.5);
-}
-
 fn library(d: &mut Draw, h: &Home, mut layout: Layout, mut opacity: u8) {
     let b = &h.b;
-    let rects = Controls::library(layout).rects;
+    let rects = Controls::for_browser(layout, &h.b).rects;
     draw_folder_background(d, h, layout);
     draw_grid_side_hero(d, h, layout);
     if layout.side() && b.moving() {
         d.tree.nodes.clear();
     }
-    if b.items_count() == 0 && d.show_focus {
+    if b.tab() == &browser::Tab::Videos {
+        // The category has its own empty state and no library setup actions.
+    } else if b.items_count() == 0 && d.show_focus {
         empty(d, h, layout);
     } else if b.items_count() != 0 {
         let row_top = draw_pages(d, h, layout, rects[HeaderTool::Primary]);
@@ -127,7 +104,7 @@ fn draw_pages(d: &mut Draw, h: &Home, layout: Layout, first: Rect) -> Option<f32
         d.save();
         // Home fills the page up to the header. Keep the focus outline
         // visible as the first row and column slide into place.
-        let mut clip = Rect::new(0., first.b, panel.w, panel.dock());
+        let mut clip = Rect::new(0., first.b, panel.w, layout.grid_clip_bottom());
         if b.home() {
             clip.l = layout.shift * 2.;
             clip.t -= Layout::MAX_FOCUS_BORDER;

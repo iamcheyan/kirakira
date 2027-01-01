@@ -21,6 +21,7 @@ impl Document {
             Self::Root => 1008,
             Self::Extra => 1009,
             Self::Track => 1010,
+            Self::Videos => 1011,
         }
     }
     pub fn request(n: i32, key: Option<String>) -> Option<Self> {
@@ -34,6 +35,7 @@ impl Document {
             1008 => Self::Root,
             1009 => Self::Extra,
             1010 => Self::Track,
+            1011 => Self::Videos,
             _ => return None,
         })
     }
@@ -228,7 +230,7 @@ mod tests {
     use super::*;
     #[test]
     fn picker_requests_round_trip_without_saving_a_uri() {
-        for code in 1001..=1010 {
+        for code in 1001..=1011 {
             let d = Document::request(code, Some("game-id".into())).unwrap();
             assert_eq!(d.code(), code);
             let intent = d.intent();

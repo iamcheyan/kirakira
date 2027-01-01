@@ -40,6 +40,9 @@ impl Home {
             self.drop_item(true);
             return None;
         }
+        if self.b.tab() == &browser::Tab::Videos {
+            return self.videos_route(self.video_cursor);
+        }
         let Some(e) = self.b.highlighted().filter(|e| !e.is_setup()) else {
             return match self.b.empty(self.hw.file_access, self.reading) {
                 Some(Empty::Scanning) => {
@@ -82,6 +85,9 @@ impl Home {
         }
         self.sound(Cue::Confirm, 0);
         match i {
+            HeaderTool::Primary if self.b.tab() == &browser::Tab::Videos => {
+                return Some(Route::VideoMenu);
+            }
             HeaderTool::Primary if self.b.home() => return Some(Route::Menu),
             HeaderTool::Primary => return self.back(),
             HeaderTool::Grid => {
@@ -96,6 +102,10 @@ impl Home {
             }
             HeaderTool::Quick => return Some(Route::Quick),
             HeaderTool::Sort => {}
+            HeaderTool::Category => {
+                let video = self.b.tab() != &browser::Tab::Videos;
+                self.category(video);
+            }
         }
         None
     }
@@ -118,10 +128,47 @@ impl Home {
         if !self.b.loaded() && k != Key::Confirm {
             return None;
         }
+        if self.b.tab() == &browser::Tab::Videos && self.grid_focus() && k.arrow() {
+            let grid = super::video_grid::VideoGrid::new(self.panel());
+            match grid.step(self.video_cursor, self.videos.len(), k) {
+                None => {
+                    self.b
+                        .focus_surface(SurfaceFocus::Tool(HeaderTool::Category));
+                }
+                Some(index) => self.video_cursor = index,
+            }
+            self.sound(Cue::Focus, k.delta());
+            return None;
+        }
+        if self.b.tab() == &browser::Tab::Videos && self.grid_focus() && k == Key::Details {
+            if let Some(video) = self.videos.get(self.video_cursor) {
+                let path = video.path.clone();
+                self.toggle_video_watched(&path);
+                self.sound(Cue::Toggle, 0);
+            }
+            return None;
+        }
+        if self.b.tab() == &browser::Tab::Videos
+            && self.grid_focus()
+            && matches!(k, Key::Options | Key::Details)
+        {
+            return self
+                .videos
+                .get(self.video_cursor)
+                .map(|v| Route::VideoOptions(v.path.clone()));
+        }
         match k {
             k if k.arrow() => self.move_cursor(k, repeat),
             Key::Confirm => return self.launch(),
             Key::Cancel => return self.back(),
+            Key::LeftTrigger | Key::RightTrigger if self.b.home() && !self.b.moving() => {
+                let video = k == Key::RightTrigger;
+                if (self.b.tab() == &browser::Tab::Videos) != video {
+                    self.sound(Cue::Confirm, 0);
+                    self.category(video);
+                    self.clear_focus();
+                }
+            }
             Key::Previous | Key::Next | Key::LeftTrigger | Key::RightTrigger => {
                 self.page(k.delta())
             }
@@ -192,6 +239,48 @@ impl Home {
             return None;
         }
         match hit {
+            Hit::Video(i) if g == Gesture::Hold => self
+                .videos
+                .get(i)
+                .map(|v| Route::VideoOptions(v.path.clone())),
+            Hit::Video(i) => {
+                let picked = self.grid_focus() && self.video_cursor == i;
+                if i >= self.videos.len() {
+                    return None;
+                }
+                self.clear_focus();
+                self.video_cursor = i;
+                self.sound(Cue::Focus, 0);
+                if picked || accessibility {
+                    self.videos_route(i)
+                } else {
+                    None
+                }
+            }
+            Hit::VideoOptions(i) => self
+                .videos
+                .get(i)
+                .map(|v| Route::VideoOptions(v.path.clone())),
+            Hit::PreviewOpen => {
+                self.clear_focus();
+                self.launch()
+            }
+            Hit::PreviewOptions => Some(Route::Organize),
+            Hit::VideoPreviewPlay => self.videos_route(self.video_cursor),
+            Hit::VideoPreviewWatched => {
+                let path = self.videos.get(self.video_cursor)?.path.clone();
+                self.toggle_video_watched(&path);
+                self.sound(Cue::Toggle, 0);
+                None
+            }
+            Hit::VideoPreviewOptions => self
+                .videos
+                .get(self.video_cursor)
+                .map(|v| Route::VideoOptions(v.path.clone())),
+            Hit::Category(video) => {
+                self.category(video);
+                None
+            }
             Hit::Tool(HeaderTool::Primary)
                 if g == Gesture::Extra(1) || self.b.home() && g == Gesture::Extra(0) =>
             {
@@ -241,6 +330,28 @@ impl Home {
                 None
             }
             _ => None,
+        }
+    }
+
+    fn category(&mut self, video: bool) {
+        let target = if video {
+            browser::Tab::Videos
+        } else {
+            browser::Tab::Home
+        };
+        if self.b.tab() != &target {
+            if video {
+                self.refresh_videos();
+            }
+            self.visit(crate::library::browser::Location::Tab(target));
+        }
+    }
+
+    fn videos_route(&mut self, index: usize) -> Option<Route> {
+        if let Some(video) = self.videos.get(index) {
+            Some(Route::VideoPlay(video.path.clone()))
+        } else {
+            None
         }
     }
 }

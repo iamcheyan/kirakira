@@ -130,6 +130,17 @@ impl Renderer<'_> {
         } = self.target;
         let upper = slot != self.h.grid_slot();
         window::ContentKey {
+            video_cursor: self.h.video_cursor,
+            videos: if self.h.b.tab() == &crate::library::browser::Tab::Videos {
+                self.h.videos.clone()
+            } else {
+                Vec::new()
+            },
+            watched_videos: if self.h.b.tab() == &crate::library::browser::Tab::Videos {
+                self.h.watched_videos.clone()
+            } else {
+                Default::default()
+            },
             icon_pack: self.h.prefs.string("iconPack").into(),
             icon_shape: crate::launcher::pages::icon_shape(&self.h.prefs),
             width: w,

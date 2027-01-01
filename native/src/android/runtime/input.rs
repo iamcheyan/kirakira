@@ -69,6 +69,7 @@ pub struct Pointer {
     drag: DragState,
     pub(super) down: bool,
 }
+
 impl Pointer {
     fn row_delta(&mut self, y: f32, height: f32) -> isize {
         let delta = ((self.y - y) / height) as isize;
@@ -568,15 +569,47 @@ impl Runtime {
                 DragState::Vertical
             };
             self.h.focus.pressed = Hit::None;
-            if t.drag == DragState::Horizontal && grid && self.h.b.pages() > 1 {
-                self.h.focus.pager.grab(self.h.page_width());
+            if t.drag == DragState::Horizontal && grid {
+                if self.h.b.tab() == &crate::library::browser::Tab::Videos {
+                    let g = crate::launcher::video_grid::VideoGrid::new(self.h.panel());
+                    self.h.focus.pager.selected = (self.h.video_cursor / g.capacity()) as i32;
+                    self.h.focus.pager.grab(self.h.page_width());
+                } else if self.h.b.pages() > 1 {
+                    self.h.focus.pager.grab(self.h.page_width());
+                }
             }
         }
-        if t.drag == DragState::Horizontal && grid && self.h.b.pages() > 1 {
-            self.h.focus.pager.drag(self.h.page_width(), x - t.last_x);
+        if t.drag == DragState::Horizontal
+            && grid
+            && self.h.b.tab() == &crate::library::browser::Tab::Videos
+        {
+            let g = crate::launcher::video_grid::VideoGrid::new(self.h.panel());
+            self.h.focus.pager.drag_bounded(
+                self.h.page_width(),
+                x - t.last_x,
+                g.pages(self.h.videos.len()) as i32,
+            );
         }
-        if t.drag == DragState::Horizontal && artwork && self.h.b.highlighted_row().0.len() > 1 {
-            self.h.focus.artwork.drag(panel.w, x - t.last_x);
+        if t.drag == DragState::Horizontal
+            && grid
+            && self.h.b.pages() > 1
+            && self.h.b.tab() != &crate::library::browser::Tab::Videos
+        {
+            self.h.focus.pager.drag_bounded(
+                self.h.page_width(),
+                x - t.last_x,
+                self.h.b.pages() as i32,
+            );
+        }
+        if t.drag == DragState::Horizontal
+            && artwork
+            && self.h.b.highlighted_row().0.len() > 1
+        {
+            let (row, index) = self.h.b.highlighted_row();
+            self.h
+                .focus
+                .artwork
+                .drag_bounded(panel.w, x - t.last_x, index, row.len());
         }
         if !modal && let Some(c) = &mut self.session.companion {
             if c.overlay == Overlay::Drawer
@@ -662,7 +695,12 @@ impl Runtime {
         self.h.focus.pressed = Hit::None;
         self.h.now = time;
         let velocity = (!cancel).then_some(if time - t.time > 100 { 0. } else { t.velocity });
-        if t.drag == DragState::Horizontal && grid && self.h.b.pages() > 1 {
+        if t.drag == DragState::Horizontal
+            && grid
+            && self.h.b.tab() == &crate::library::browser::Tab::Videos
+        {
+            self.h.swipe_videos(velocity.unwrap_or(0.), cancel);
+        } else if t.drag == DragState::Horizontal && grid && self.h.b.pages() > 1 {
             self.h.swipe(velocity.unwrap_or(0.), cancel);
         } else if t.drag == DragState::Horizontal && artwork {
             self.h.finish_artwork(panel.w, velocity);

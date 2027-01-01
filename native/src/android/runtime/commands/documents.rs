@@ -111,6 +111,7 @@ impl Runtime {
                 "Choose a local ROM folder on internal storage or an SD card."
             }
             Document::Screenshots => "Could not resolve that folder. Enter its path manually.",
+            Document::Videos => "Choose a shared folder on internal storage or an SD card.",
             Document::Image(_) => "Could not read that image.",
             Document::Track => "Choose a playable audio file smaller than 24 MB.",
             Document::Import => "Could not read the backup. Your settings are unchanged.",
@@ -270,7 +271,7 @@ fn transfer(
     let scheme = call!(env, uri, "getScheme", "()Ljava/lang/String;")?.l()?;
     ensure!(string(env, scheme)? == "content", "Not a document");
     match doc {
-        Document::Root | Document::Extra | Document::Screenshots => {
+        Document::Root | Document::Extra | Document::Screenshots | Document::Videos => {
             let volumes = system::storage(env, context)?;
             let path = io::path(env, uri, &volumes, true)?
                 .ok_or_else(|| anyhow::anyhow!("No matching storage volume"))?;
@@ -510,6 +511,13 @@ impl Runtime {
         })
     }
     fn folder_path(&mut self, env: &mut Env, kind: Document, path: &Path) -> Result<()> {
+        if kind == Document::Videos {
+            self.h
+                .prefs
+                .set("videoFolder", path.to_string_lossy().as_ref());
+            self.h.refresh_videos();
+            return self.changed(env);
+        }
         let p = &mut self.h.prefs;
         let label = match kind {
             Document::Screenshots => {

@@ -417,7 +417,9 @@ fn resolve_rom(env: &mut Env, context: &JObject, path: JString) -> Result<Option
     }
     let path = PathBuf::from(path.try_to_string(env)?);
     let prefs = prefs(env, context, PREFS)?;
-    Ok(storage(env, context)?.game_file(&prefs, &path))
+    Ok(storage(env, context)?.game_file(&prefs, &path).or_else(|| {
+        crate::library::videos::allowed(std::path::Path::new(prefs.string("videoFolder")), &path)
+    }))
 }
 pub fn rom_open<'a>(
     env: &mut Env<'a>,

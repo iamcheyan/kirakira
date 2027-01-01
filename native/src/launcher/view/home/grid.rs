@@ -21,6 +21,9 @@ pub struct GridPageSignature {
     hw: crate::device::Hardware,
     suspended: std::collections::HashSet<String>,
     rows: [u32; crate::input::grid::MAX_ROWS],
+    videos: Vec<crate::library::videos::Video>,
+    watched_videos: std::collections::HashSet<std::path::PathBuf>,
+    video_cursor: usize,
 }
 
 impl GridPageSignature {
@@ -48,6 +51,17 @@ impl GridPageSignature {
             hw: h.hw.clone(),
             suspended: h.running.suspended.clone(),
             rows,
+            videos: if h.b.tab() == &crate::library::browser::Tab::Videos {
+                h.videos.clone()
+            } else {
+                vec![]
+            },
+            watched_videos: if h.b.tab() == &crate::library::browser::Tab::Videos {
+                h.watched_videos.clone()
+            } else {
+                Default::default()
+            },
+            video_cursor: h.video_cursor,
         }
     }
 }
@@ -218,7 +232,8 @@ pub fn prepare_stationary_grid(
     time: i64,
     motion: bool,
 ) -> Option<Layout> {
-    if slot != h.grid_slot()
+    if h.b.tab() == &crate::library::browser::Tab::Videos
+        || slot != h.grid_slot()
         || h.b.items_count() == 0
         || h.b.moving()
         || h.focus.drag.is_some()
@@ -278,6 +293,11 @@ pub fn draw_grid_tile(d: &mut Draw, h: &Home, layout: Layout, i: usize, active: 
     paint_grid_tile(d, h, layout, i, active, 0., true)
 }
 
+/// Names replace the floating caption where the other display shows details.
+pub(in crate::launcher::view) fn named_tiles(p: &Palette, layout: Layout) -> bool {
+    p.shelf() && !layout.panel.single && layout.home_grid() && layout.step - layout.size >= 84.
+}
+
 fn paint_grid_tile(
     d: &mut Draw,
     h: &Home,
@@ -304,6 +324,16 @@ fn paint_grid_tile(
         Hit::Tile(i)
     });
     let frame = d.tile_at(item, slot, focus, live, layout.cover_pixels());
+    if named_tiles(d.p, layout) && !b.moving() {
+        // The cached page and the active overlay both paint this. Keep it
+        // identical in both, and still while the tile grows.
+        let text = d.ellipsis(&item.title, layout.pitch - 36., 27., Weight::Bold);
+        d.label(
+            &text,
+            (base.x(), base.b + 53.),
+            TextStyle::bold(27., d.p.ink, Align::Center),
+        );
+    }
     if interactive {
         d.node(tile_node(h, layout, item, i, active, live, base));
     }

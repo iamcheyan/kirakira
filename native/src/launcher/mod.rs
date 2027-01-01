@@ -13,4 +13,5 @@ pub mod palette;
 pub mod panels;
 mod routing;
 pub mod transition;
+pub mod video_grid;
 pub mod view;

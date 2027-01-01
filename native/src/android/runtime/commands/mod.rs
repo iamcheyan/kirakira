@@ -132,6 +132,34 @@ impl Runtime {
                 }
             }
             E::Launch(key) => self.launch_entry(env, &key)?,
+            E::VideoFolder => {
+                if self.h.hw.file_access {
+                    return self.document(env, panels::Document::Videos);
+                }
+                self.request_access();
+            }
+            E::VideoPlay(path) => {
+                let root = std::path::Path::new(self.h.prefs.string("videoFolder"));
+                if let Some(path) = crate::library::videos::allowed(root, &path) {
+                    let uri = format!(
+                        "content://{}.rom{}",
+                        self.h.application,
+                        crate::players::intent::path(&path.to_string_lossy())
+                    );
+                    let mut intent = Intent::uri(crate::players::intent::VIEW, &uri);
+                    intent.mime = "video/mp4".into();
+                    intent.flags = crate::players::intent::READ_URI;
+                    intent.clips.push(uri);
+                    if self.external(env, &intent, None)? {
+                        self.h.record_video_play(&path);
+                    } else {
+                        self.message(env, "No video player is available.")?;
+                    }
+                } else {
+                    self.h.refresh_videos();
+                    self.message(env, "Video is no longer available.")?;
+                }
+            }
             E::Playing => self.now_playing(env, 0)?,
             E::ActivityLog => self.activity_log(env)?,
             E::Manage => return self.setup_management(env),

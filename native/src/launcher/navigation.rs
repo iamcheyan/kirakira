@@ -3,14 +3,13 @@ use super::{
     controls::Controls,
     home::{Cue, Home, Route},
     interaction::{DockTarget, StatusButton, SurfaceFocus},
-    layout::Layout,
 };
 use crate::library::browser::Location;
 use crate::{input::Key, library::search};
 
 impl Home {
     fn controls(&self) -> Controls {
-        Controls::library(self.layout())
+        Controls::for_browser(self.layout(), &self.b)
     }
     fn selected_x(&self) -> f32 {
         if self.b.items_count() == 0 {
@@ -176,6 +175,18 @@ impl Home {
         self.focus.settled_at = self.now;
     }
     pub fn page(&mut self, delta: i32) {
+        if self.b.tab() == &crate::library::browser::Tab::Videos {
+            let grid = super::video_grid::VideoGrid::new(self.panel());
+            let target = grid.page_target(self.video_cursor, self.videos.len(), delta);
+            let from = self.video_cursor / grid.capacity();
+            let to = target / grid.capacity();
+            let changed = to != from;
+            self.video_turn(from, to, grid.pages(self.videos.len()));
+            self.video_cursor = target;
+            self.b.focus_surface(SurfaceFocus::Grid);
+            self.sound(if changed { Cue::Page } else { Cue::Bump }, delta);
+            return;
+        }
         let from = self.b.page_index();
         let unfocused = !self.grid_focus();
         self.clear_focus();
@@ -189,6 +200,40 @@ impl Home {
             }
         } else {
             self.sound(if unfocused { Cue::Focus } else { Cue::Bump }, delta);
+        }
+    }
+    fn video_turn(&mut self, from: usize, to: usize, pages: usize) {
+        let width = self.page_width();
+        let pager = &mut self.focus.pager;
+        pager.selected = from as i32;
+        let step = to as i32 - from as i32;
+        if self.hw.motion {
+            pager.settle(pages as i32, width, step);
+        } else {
+            pager.jump(pages as i32, step);
+        }
+        self.focus.settled_at = self.now;
+    }
+    pub fn swipe_videos(&mut self, velocity: f32, cancel: bool) {
+        let grid = super::video_grid::VideoGrid::new(self.panel());
+        let from = self.video_cursor / grid.capacity();
+        let pages = grid.pages(self.videos.len());
+        let width = self.page_width();
+        let pager = &mut self.focus.pager;
+        pager.selected = from as i32;
+        if cancel {
+            pager.settle(pages as i32, width, 0);
+        } else {
+            pager.release_bounded(pages as i32, width, velocity);
+        }
+        let step = pager.last_step;
+        if !self.hw.motion {
+            pager.jump(pages as i32, 0);
+        }
+        self.focus.settled_at = self.now;
+        if step != 0 {
+            self.video_cursor = grid.page_target(self.video_cursor, self.videos.len(), step);
+            self.sound(Cue::Page, step);
         }
     }
     pub fn swipe(&mut self, velocity: f32, cancel: bool) {
@@ -246,6 +291,8 @@ impl Home {
             return None;
         } else if !self.b.loaded() {
             return None;
+        } else if self.b.tab() == &crate::library::browser::Tab::Videos {
+            self.tab(crate::library::shelf::HOME);
         } else if !self.b.home() {
             let previous = self.b.tab().as_key().to_owned();
             self.visit(Location::HomeItem(&previous));

@@ -13,6 +13,9 @@ use std::{collections::HashSet, path::PathBuf, sync::Arc};
 
 #[derive(PartialEq, Eq)]
 pub struct ContentKey {
+    pub video_cursor: usize,
+    pub videos: Vec<crate::library::videos::Video>,
+    pub watched_videos: HashSet<PathBuf>,
     pub icon_pack: String,
     pub icon_shape: usize,
     pub width: i32,

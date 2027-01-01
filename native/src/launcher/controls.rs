@@ -4,7 +4,7 @@ use super::layout::{Layout, Panel, Rect};
 use crate::library::browser::{self, Browser};
 
 use HeaderTool::*;
-pub const COUNT: usize = HeaderTool::Sort as usize + 1;
+pub const COUNT: usize = HeaderTool::Category as usize + 1;
 impl std::ops::Index<HeaderTool> for [Rect; COUNT] {
     type Output = Rect;
     fn index(&self, tool: HeaderTool) -> &Rect {
@@ -19,6 +19,8 @@ impl std::ops::IndexMut<HeaderTool> for [Rect; COUNT] {
 
 const DUAL: &[HeaderTool] = &[Primary, Grid];
 const SINGLE: &[HeaderTool] = &[Primary, Grid, Quick];
+const HOME_DUAL: &[HeaderTool] = &[Primary, Category, Grid];
+const HOME_SINGLE: &[HeaderTool] = &[Primary, Category, Grid, Quick];
 
 pub struct Controls {
     pub rects: [Rect; COUNT],
@@ -26,19 +28,38 @@ pub struct Controls {
 }
 
 impl Controls {
+    pub fn for_browser(layout: Layout, browser: &Browser) -> Self {
+        let mut controls = Self::library(layout);
+        if browser.tab() == &browser::Tab::Videos {
+            controls.rects[Grid] = Rect::default();
+            controls.header = if layout.panel.single {
+                &[Primary, Category, Quick]
+            } else {
+                &[Primary, Category]
+            };
+        }
+        controls
+    }
     pub fn caption_area(layout: Layout) -> Rect {
         let panel = layout.panel;
         if let Some(r) = layout.folder {
             return r;
         }
+        if layout.home_grid() {
+            let left = if layout.side() {
+                panel.art_edge()
+            } else {
+                panel.inset
+            };
+            return Rect::new(
+                left,
+                layout.caption_y - panel.caption_radius() - 12.,
+                panel.w - panel.inset,
+                panel.h,
+            );
+        }
         if layout.header_caption {
-            let buttons = Self::library(layout).rects;
-            Rect::new(
-                buttons[Primary].r,
-                0.,
-                buttons[Grid].l,
-                panel.header_height(),
-            )
+            Self::header_caption_area(layout)
         } else {
             let mut area = panel.below_header();
             if layout.side() {
@@ -48,8 +69,34 @@ impl Controls {
         }
     }
 
+    pub fn header_caption_area(layout: Layout) -> Rect {
+        let buttons = Self::library(layout).rects;
+        Rect::new(
+            buttons[Primary].r,
+            0.,
+            buttons[Grid].l,
+            layout.panel.header_height(),
+        )
+    }
+
     pub fn library(layout: Layout) -> Self {
         let mut controls = Self::new(layout.panel, layout.side());
+        if layout.home_grid() && layout.folder.is_none() {
+            let left = controls.rects[Primary].r;
+            let right = controls.rects[Grid].l;
+            let width = (right - left - 24.).min(440.);
+            controls.rects[Category] = Rect::centered(
+                (left + right) * 0.5,
+                layout.panel.header_height() * 0.5,
+                width,
+                layout.panel.header_height() * 0.72,
+            );
+            controls.header = if layout.panel.single {
+                HOME_SINGLE
+            } else {
+                HOME_DUAL
+            };
+        }
         if let Some(r) = layout.folder {
             let p = layout.panel;
             let h = p.header_height();
@@ -138,6 +185,17 @@ pub struct Dock {
 
 impl Dock {
     pub fn new(layout: Layout, b: &Browser) -> Self {
+        if b.home() && !b.moving() {
+            return Self {
+                frame: Rect::default(),
+                apps: None,
+                tray: Rect::default(),
+                divider: None,
+                pitch: 0.,
+                pin_size: 0.,
+                count: 0,
+            };
+        }
         let p = layout.panel;
         let width = p.w - 2. * layout.shift;
         let center = p.w * 0.5 + layout.shift;

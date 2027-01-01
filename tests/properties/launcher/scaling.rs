@@ -132,7 +132,11 @@ fn verify(m: Metrics, Profile { single, home, art }: Profile, count: usize) {
         for i in 0..count {
             let tile = layout.tile(i);
             assert!(
-                tile.valid() && tile.l >= 0. && tile.r <= p.w && tile.t >= 0. && tile.b <= p.dock(),
+                tile.valid()
+                    && tile.l >= 0.
+                    && tile.r <= p.w
+                    && tile.t >= 0.
+                    && tile.b <= layout.grid_clip_bottom(),
                 "{layout:?} {i}/{count}: {tile:?}"
             );
             if !i.is_multiple_of(cols) {

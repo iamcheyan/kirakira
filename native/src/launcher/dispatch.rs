@@ -65,6 +65,8 @@ pub enum HostEffect {
     Scan,
     AppInfo(String),
     Launch(String),
+    VideoPlay(std::path::PathBuf),
+    VideoFolder,
     Playing,
     ActivityLog,
     MissingTitle,
@@ -130,6 +132,8 @@ pub fn dispatch(
                 } else {
                     if pages.open() {
                         pages.scroll(h, delta);
+                    } else if h.b.tab() == &crate::library::browser::Tab::Videos {
+                        h.page(delta);
                     } else {
                         h.jump(None, delta);
                     }
@@ -146,6 +150,41 @@ pub fn dispatch(
                 use SessionAction as S;
                 use SessionOp as Op;
                 match command {
+                    VideoSort(order) => {
+                        h.set_video_sort(order);
+                        sheets.clear();
+                        return E::Changed;
+                    }
+                    VideoForget => {
+                        h.prefs.remove("videoFolder");
+                        h.refresh_videos();
+                        sheets.clear();
+                        return E::Changed;
+                    }
+                    VideoToggle(path) => {
+                        h.toggle_video_watched(&path);
+                        sheets.clear();
+                        return E::Changed;
+                    }
+                    VideoDeleteConfirm(path) => {
+                        sheets.push(h, panels::videos::confirm(&path));
+                        return E::Changed;
+                    }
+                    VideoDelete(path) => {
+                        let root = std::path::Path::new(h.prefs.string("videoFolder"));
+                        let result = crate::library::videos::allowed(root, &path)
+                            .ok_or_else(|| std::io::Error::other("Video is no longer available."))
+                            .and_then(std::fs::remove_file);
+                        match result {
+                            Ok(()) => {
+                                h.forget_watched_video(&path);
+                                h.refresh_videos();
+                                sheets.clear();
+                                return E::Changed;
+                            }
+                            Err(e) => return E::Notice(format!("Could not delete video: {e}")),
+                        }
+                    }
                     Back => {
                         sheets.back(h);
                         return E::Changed;
@@ -269,6 +308,16 @@ pub fn dispatch(
                     Route::Scan => return E::Scan,
                     Route::AppInfo(key) => return E::AppInfo(key),
                     Route::Launch(key) => return E::Launch(key),
+                    Route::VideoPlay(path) => return E::VideoPlay(path),
+                    Route::VideoFolder => return E::VideoFolder,
+                    Route::VideoMenu => {
+                        sheets.push(h, panels::videos::menu(h));
+                        return E::Changed;
+                    }
+                    Route::VideoOptions(path) => {
+                        sheets.push(h, panels::videos::options(h, &path));
+                        return E::Changed;
+                    }
                     Route::Playing => return E::Playing,
                     Route::Quick
                     | Route::Search

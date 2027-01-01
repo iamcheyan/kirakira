@@ -63,6 +63,10 @@ pub enum Route {
     Move,
     Playing,
     Launch(String),
+    VideoPlay(PathBuf),
+    VideoFolder,
+    VideoMenu,
+    VideoOptions(PathBuf),
     AppInfo(String),
     Access,
     Choose,
@@ -123,17 +127,85 @@ pub struct Home {
     pub wall_time: i64,
     pub cue: Option<(Cue, i32)>,
     pub wallpapers: [Option<PathBuf>; 2],
+    pub videos: Vec<crate::library::videos::Video>,
+    pub watched_videos: std::collections::HashSet<PathBuf>,
+    pub played_videos: std::collections::HashMap<PathBuf, u64>,
+    pub video_cursor: usize,
 }
 impl Home {
+    pub fn video_sort(&self) -> crate::library::videos::VideoSort {
+        crate::library::videos::VideoSort::read(self.prefs.string("videoSort"))
+    }
+    pub fn sort_videos(&mut self) {
+        let order = self.video_sort();
+        crate::library::videos::sort(
+            &mut self.videos,
+            order,
+            &self.played_videos,
+            &self.watched_videos,
+        );
+    }
+    pub fn set_video_sort(&mut self, order: crate::library::videos::VideoSort) {
+        self.prefs.set("videoSort", order.key());
+        self.sort_videos();
+        self.video_cursor = 0;
+        self.focus.cancel_turn();
+    }
+    pub fn record_video_play(&mut self, path: &std::path::Path) {
+        let time = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis().min(u64::MAX as u128) as u64);
+        self.played_videos.insert(path.to_owned(), time);
+        self.prefs.store("playedVideos", &self.played_videos);
+        self.sort_videos();
+        self.video_cursor = self.videos.iter().position(|v| v.path == path).unwrap_or(0);
+        self.focus.cancel_turn();
+    }
+    pub fn video_watched(&self, path: &std::path::Path) -> bool {
+        self.watched_videos.contains(path)
+    }
+    pub fn toggle_video_watched(&mut self, path: &std::path::Path) {
+        if !self.watched_videos.remove(path) {
+            self.watched_videos.insert(path.to_owned());
+            self.record_video_play(path);
+        } else {
+            self.played_videos.remove(path);
+            self.prefs.store("playedVideos", &self.played_videos);
+            self.sort_videos();
+        }
+        self.video_cursor = self.videos.iter().position(|v| v.path == path).unwrap_or(0);
+        self.prefs.store("watchedVideos", &self.watched_videos);
+    }
+    pub fn forget_watched_video(&mut self, path: &std::path::Path) {
+        self.watched_videos.remove(path);
+        self.played_videos.remove(path);
+        self.prefs.store("playedVideos", &self.played_videos);
+        self.prefs.store("watchedVideos", &self.watched_videos);
+    }
+    pub fn refresh_videos(&mut self) {
+        self.videos = if self.hw.file_access && !self.prefs.string("videoFolder").is_empty() {
+            crate::library::videos::list(std::path::Path::new(self.prefs.string("videoFolder")))
+        } else {
+            Vec::new()
+        };
+        self.video_cursor = 0;
+        self.sort_videos();
+    }
     pub fn new(application: String, mut prefs: Prefs, storage: Storage, hw: Hardware) -> Self {
         let density = Density::read(&prefs);
         let b = Browser::new(&mut prefs);
+        let watched_videos = prefs.load("watchedVideos").unwrap_or_default();
+        let played_videos = prefs.load("playedVideos").unwrap_or_default();
         let mut model = Self {
             application,
             info: Info::default(),
             version: String::new(),
             b,
             wallpapers: media::wallpapers(&prefs, &storage.private),
+            videos: Vec::new(),
+            watched_videos,
+            played_videos,
+            video_cursor: 0,
             prefs,
             storage,
             hw,
@@ -355,6 +427,59 @@ mod tests {
         testing::*,
     };
     use Key::*;
+
+    #[test]
+    fn categories_preserve_programs_and_return_from_videos() {
+        let mut h = home(true);
+        let programs = h.b.items().to_vec();
+        h.activate(Hit::Category(true), Gesture::Tap, false);
+        assert_eq!(h.b.tab(), &browser::Tab::Videos);
+        assert_eq!(h.b.items_count(), 0);
+        assert_eq!(h.b.empty(true, false), None);
+        assert_eq!(h.launch(), None);
+        h.b.focus_surface(SurfaceFocus::Tool(HeaderTool::Primary));
+        assert_eq!(h.launch(), Some(Route::VideoMenu));
+        assert_eq!(h.b.tab(), &browser::Tab::Videos);
+        h.back();
+        assert_eq!(h.b.tab(), &browser::Tab::Home);
+        assert_eq!(h.b.items(), programs);
+        h.b.focus_surface(SurfaceFocus::Tool(HeaderTool::Category));
+        h.launch();
+        assert_eq!(h.b.tab(), &browser::Tab::Videos);
+        h.activate(Hit::Category(false), Gesture::Tap, false);
+        assert_eq!(h.b.items(), programs);
+    }
+
+    #[test]
+    fn triggers_select_home_categories_without_turning_pages() {
+        let mut h = home(true);
+        h.key(Next, false);
+        let page = h.b.page_index();
+        h.key(RightTrigger, false);
+        assert_eq!(h.b.tab(), &browser::Tab::Videos);
+        assert!(h.grid_focus());
+        h.key(RightTrigger, true);
+        assert_eq!(h.b.tab(), &browser::Tab::Videos);
+        h.key(LeftTrigger, false);
+        assert_eq!(h.b.tab(), &browser::Tab::Home);
+        assert!(h.grid_focus());
+        assert_eq!(h.b.page_index(), page);
+        h.key(LeftTrigger, true);
+        assert_eq!(h.b.page_index(), page);
+    }
+
+    #[test]
+    fn video_watched_state_is_saved_and_reversible() {
+        let mut h = home(true);
+        let path = std::path::Path::new("/shared/clip.mp4");
+        assert!(!h.video_watched(path));
+        h.toggle_video_watched(path);
+        assert!(h.video_watched(path));
+        let saved: std::collections::HashSet<PathBuf> = h.prefs.load("watchedVideos").unwrap();
+        assert!(saved.contains(path));
+        h.toggle_video_watched(path);
+        assert!(!h.video_watched(path));
+    }
 
     #[test]
     fn companion_shortcuts_return_to_the_right_collection() {
@@ -967,7 +1092,7 @@ mod tests {
         h.now += 1000;
         let t = tree(&mut h, 0);
         assert_eq!(t.active().unwrap().hit, Hit::Tile(h.b.cursor()));
-        assert_eq!(h.b.page_index(), 2 % h.b.pages());
+        assert_eq!(h.b.page_index(), 2.min(h.b.pages() - 1));
         assert_eq!(h.focus.pager.offset, 0.);
     }
 }
