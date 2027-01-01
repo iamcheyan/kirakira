@@ -51,6 +51,8 @@ enum Operation<'a> {
     Focus(&'a Session),
     Stop(&'a str),
     Quick(Quick),
+    SecondaryBrightness { display: i32, percent: i32 },
+    ReadBrightness { display: i32 },
 }
 impl Operation<'_> {
     fn timeout(&self) -> Duration {
@@ -69,6 +71,37 @@ impl Operation<'_> {
         }
         let user = app.user().to_string();
         let args = match self {
+            Self::ReadBrightness { display } => {
+                if *display <= 0 || !app.apk.starts_with('/') || !app.apk.ends_with(".apk") {
+                    return None;
+                }
+                return Some(vec![
+                    "/system/bin/app_process".into(),
+                    format!("-Djava.class.path={}", app.apk),
+                    "/system/bin".into(),
+                    "town.aly.kirakira.TaskSnapshotHelper".into(),
+                    "brightness-read".into(),
+                    display.to_string(),
+                ]);
+            }
+            Self::SecondaryBrightness { display, percent } => {
+                if *display <= 0
+                    || !(2..=100).contains(percent)
+                    || !app.apk.starts_with('/')
+                    || !app.apk.ends_with(".apk")
+                {
+                    return None;
+                }
+                return Some(vec![
+                    "/system/bin/app_process".into(),
+                    format!("-Djava.class.path={}", app.apk),
+                    "/system/bin".into(),
+                    "town.aly.kirakira.TaskSnapshotHelper".into(),
+                    "brightness".into(),
+                    display.to_string(),
+                    percent.to_string(),
+                ]);
+            }
             Self::Quick(key) => vec![
                 "/system/bin/input",
                 "keyevent",
@@ -144,6 +177,17 @@ impl Connection {
     }
     pub fn stop(&self, env: &mut Env, pkg: &str) -> bool {
         self.execute(env, Operation::Stop(pkg)).is_some()
+    }
+    pub fn read_brightness(&self, env: &mut Env, display: i32) -> Option<i32> {
+        self.execute(env, Operation::ReadBrightness { display })?
+            .trim()
+            .parse::<i32>()
+            .ok()
+            .filter(|p| (0..=100).contains(p))
+    }
+    pub fn secondary_brightness(&self, env: &mut Env, display: i32, percent: i32) -> bool {
+        self.execute(env, Operation::SecondaryBrightness { display, percent })
+            .is_some_and(|output| output.trim() == "brightness-ok")
     }
     pub fn quick(&self, env: &mut Env, key: Quick) -> bool {
         self.execute(env, Operation::Quick(key)).is_some()

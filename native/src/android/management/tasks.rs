@@ -175,7 +175,100 @@ fn execute(env: &mut Env, args: JObject) -> Result<Option<String>> {
     }
     Ok(serde_json::to_string(&snapshot).ok())
 }
+// The helper runs as the authorized management provider. DisplayManager's
+// per-display brightness API requires CONTROL_DISPLAY_BRIGHTNESS.
+fn display_manager<'a>(env: &mut Env<'a>) -> Result<JObject<'a>> {
+    let name = env.new_string("display")?;
+    let binder = static_call!(
+        env,
+        "android/os/ServiceManager",
+        "getService",
+        "(Ljava/lang/String;)Landroid/os/IBinder;",
+        obj(&name)
+    )?
+    .l()?;
+    static_call!(
+        env,
+        "android/hardware/display/IDisplayManager$Stub",
+        "asInterface",
+        "(Landroid/os/IBinder;)Landroid/hardware/display/IDisplayManager;",
+        obj(&binder)
+    )?
+    .l()
+}
+fn brightness(env: &mut Env, display: i32, percent: i32) -> Result<()> {
+    let manager = display_manager(env)?;
+    call!(
+        env,
+        &manager,
+        "setBrightness",
+        "(IF)V",
+        Int(display),
+        jni::JValue::Float(percent as f32 / 100.)
+    )?;
+    Ok(())
+}
+fn print_line(env: &mut Env, line: &str) -> Result<()> {
+    let out = constant!(env, "java/lang/System", "out", "Ljava/io/PrintStream;")?.l()?;
+    let message = env.new_string(line)?;
+    call!(env, &out, "println", "(Ljava/lang/String;)V", obj(&message))?;
+    Ok(())
+}
 pub fn main(env: &mut Env, _: JClass, args: JObjectArray<JString>) -> Result<()> {
+    if args.len(env)? == 2 {
+        let arg = args.get_element(env, 0)?;
+        if string(env, arg.into())? == "brightness-read" {
+            let arg = args.get_element(env, 1)?;
+            let display = string(env, arg.into())?
+                .parse::<i32>()
+                .ok()
+                .filter(|id| *id > 0);
+            let level = display
+                .and_then(|id| {
+                    maybe(env, |e| {
+                        let manager = display_manager(e)?;
+                        call!(e, &manager, "getBrightness", "(I)F", Int(id))?.f()
+                    })
+                })
+                .filter(|n| n.is_finite() && (0.0..=1.0).contains(n));
+            if let Some(level) = level {
+                print_line(env, &format!("{}", (level * 100.).round() as i32))?;
+            } else {
+                static_call!(env, "java/lang/System", "exit", "(I)V", Int(1))?;
+            }
+            return Ok(());
+        }
+    }
+    if args.len(env)? == 3 {
+        let arg = args.get_element(env, 0)?;
+        let command = string(env, arg.into())?;
+        if command == "brightness" {
+            let arg = args.get_element(env, 1)?;
+            let display = string(env, arg.into())?
+                .parse::<i32>()
+                .ok()
+                .filter(|id| *id > 0);
+            let arg = args.get_element(env, 2)?;
+            let percent = string(env, arg.into())?
+                .parse::<i32>()
+                .ok()
+                .filter(|p| (2..=100).contains(p));
+            let ok = match (display, percent) {
+                (Some(display), Some(percent)) => {
+                    maybe(env, |e| brightness(e, display, percent)).is_some()
+                }
+                _ => false,
+            };
+            if !ok {
+                static_call!(env, "java/lang/System", "exit", "(I)V", Int(1))?;
+                return Ok(());
+            }
+            let out = constant!(env, "java/lang/System", "out", "Ljava/io/PrintStream;")?.l()?;
+            let message = env.new_string("brightness-ok")?;
+            call!(env, &out, "println", "(Ljava/lang/String;)V", obj(&message))?;
+            return Ok(());
+        }
+    }
     if let Some(raw) = maybe(env, |env| execute(env, args.into())).flatten() {
         let out = constant!(env, "java/lang/System", "out", "Ljava/io/PrintStream;")?.l()?;
         let message = env.new_string(raw)?;
