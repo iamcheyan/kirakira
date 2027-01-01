@@ -309,6 +309,10 @@ impl Stage {
                         Rect::square(0., 0., r.w() * 1.05 / 0.74),
                     );
                     d.restore();
+                } else if d.p.shelf() && item.app().is_some() {
+                    let art = d.cover_art(item, d.panel.cover_pixels(r.w()));
+                    d.glass(r, false);
+                    d.plated_face(item, r, art);
                 } else {
                     d.face(item, r);
                 }

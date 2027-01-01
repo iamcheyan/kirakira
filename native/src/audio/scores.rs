@@ -242,7 +242,7 @@ const fn note(time: f64, midi: u8, gain: f32, pan: f32) -> NoteEvent {
 
 pub(super) fn theme(id: &str) -> Option<&'static Score> {
     Some(match id {
-        "KIRAKIRA_LIGHT" | "KIRAKIRA_DARK" => &KIRAKIRA,
+        "KIRAKIRA_LIGHT" | "KIRAKIRA_DARK" | "SHELF_3DS" | "SHELF_3DS_DARK" => &KIRAKIRA,
         "MADOROMI_HARU_DAY" | "MADOROMI_HARU_NIGHT" => &MADOROMI_HARU,
         "MADOROMI_NATSU_DAY" | "MADOROMI_NATSU_NIGHT" => &MADOROMI_NATSU,
         "MADOROMI_AKI_DAY" | "MADOROMI_AKI_NIGHT" => &MADOROMI_AKI,

@@ -99,11 +99,13 @@ impl Draw<'_> {
                 self.glow(x, y, r, fade(tint, 0.5));
             }
         }
-        self.paint(
-            Shape::Dots(&DOTS),
-            Ink::Stroke(p.pick(0x196b5375, 0x13dfdae3), 4.2),
-        );
-        if top {
+        if !p.shelf() {
+            self.paint(
+                Shape::Dots(&DOTS),
+                Ink::Stroke(p.pick(0x196b5375, 0x13dfdae3), 4.2),
+            );
+        }
+        if top && !p.shelf() {
             for (i, (x, y, r)) in [
                 (152., 201., 14.),
                 (1701., 170., 9.),
@@ -125,7 +127,7 @@ impl Draw<'_> {
     /// Clip moving effects to the illustration area. The bottom controls
     /// and status bars remain readable at every density.
     pub fn particles(&mut self, area: Rect, count: usize) {
-        if !self.motion || !area.valid() {
+        if !self.motion || !area.valid() || self.p.shelf() {
             return;
         }
         let kind = self.p.season;
@@ -135,7 +137,7 @@ impl Draw<'_> {
             Season::Summer => 1,
             Season::Autumn => 2,
             Season::Winter => 3,
-            Season::Stars => 4,
+            Season::Stars | Season::Shelf => 4,
         };
         let spec = &SEASON_PHYSICS[seed];
         let mut state = 0x51a7_u64 ^ (seed as u64).wrapping_mul(0x9e3779b97f4a7c15);
@@ -230,7 +232,7 @@ mod tests {
     #[test]
     fn seasonal_particles_follow_the_complete_season_name() {
         use Season::*;
-        for (i, p) in THEMES.iter().enumerate() {
+        for (i, p) in THEMES.iter().filter(|p| !p.shelf()).enumerate() {
             assert_eq!(
                 p.season,
                 [Stars, Spring, Summer, Autumn, Winter][i % 5],

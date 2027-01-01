@@ -73,7 +73,7 @@ In **Appearance**, highlight a wallpaper to see it or toggle **Seasonal effects*
 
 ## Themes
 
-Pick **System**, **Light**, or **Dark** under **Settings → Appearance**. Choose your light and dark themes separately. The 10 themes include [KiraKira Light](docs/screenshots/home.webp), [KiraKira Dark](docs/screenshots/home-dark.webp), and day and night versions of the four seasonal [Madoromi](https://madoromi.moonwit.ch/#palettes) palettes. The header and shortcut tray share the theme’s tint. The same solid highlight follows the selected cover, menu row or button. KiraKira uses plum, and the seasonal themes use their own hue.
+Pick **System**, **Light**, or **Dark** under **Settings → Appearance**. Choose your light and dark themes separately. The 12 themes include [KiraKira Light](docs/screenshots/home.webp), [KiraKira Dark](docs/screenshots/home-dark.webp), and day and night versions of the four seasonal [Madoromi](https://madoromi.moonwit.ch/#palettes) palettes. **3DS Style** comes in light and dark, with flat cards on a recessed tray and a teal bracket around the selected tile. The header and shortcut tray share the theme’s tint. The same solid highlight follows the selected cover, menu row or button. KiraKira uses plum, and the seasonal themes use their own hue.
 
 <p align="center">
   <a href="docs/screenshots/theme-haru-day.webp"><img src="docs/screenshots/theme-haru-day.webp" width="48%" alt="Haru Day with Game Boy selected and Kirby’s Dream Land 2 artwork above."></a>

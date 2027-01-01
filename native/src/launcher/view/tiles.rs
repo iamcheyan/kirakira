@@ -13,6 +13,13 @@ impl Draw<'_> {
     }
     fn plate(&mut self, r: Rect, kind: Key) {
         let p = self.p;
+        let kind = if p.shelf() {
+            Key::Card {
+                case: matches!(kind, Key::Case { .. }),
+            }
+        } else {
+            kind
+        };
         let image = Image::Surface(Surface::Key {
             kind,
             tile: p.tile,
@@ -24,6 +31,11 @@ impl Draw<'_> {
         } else {
             self.round(r, r.w().min(r.h()) * kind.radius(), p.tile);
         }
+    }
+    /// Artwork inset on its plate. The shelf keeps an even white margin.
+    pub(super) fn plated_face(&mut self, item: &Entry, r: Rect, art: Option<(Image, Size)>) {
+        let scale = if self.p.shelf() { 0.8 } else { 0.897 };
+        self.draw_face(item, r.enlarge(scale), art);
     }
     pub fn glow_tile(&mut self, r: Rect) {
         self.halo(r, r.w() * 0.17);
@@ -168,12 +180,15 @@ impl Draw<'_> {
             if matches!(image, Image::Cover(..) | Image::EmbeddedCover(..)) {
                 self.draw_cover(&image, rect.fit(size.w, size.h), 16.);
             } else {
+                let radius = if p.shelf() { 30. } else { 50. };
                 self.clipped_image(
                     &image,
                     rect.cover(size.w, size.h, size.focus),
-                    Shape::Box(rect, 50.),
+                    Shape::Box(rect, radius),
                 );
-                self.edge(rect, 50., p.pick(0x29283754, 0x48ffffff), 3.);
+                if !p.shelf() {
+                    self.edge(rect, radius, p.pick(0x29283754, 0x48ffffff), 3.);
+                }
             }
         } else {
             self.cartridge(&item.title, Rect::square(0., 0., 320.), true);
@@ -225,7 +240,7 @@ impl Draw<'_> {
         slot: Rect,
         focus: Option<Hit>,
     ) -> Rect {
-        let rim = slot.w().min(slot.h()) * 0.034;
+        let rim = slot.w().min(slot.h()) * if self.p.shelf() { 0.06 } else { 0.034 };
         let art = slot.inset(rim).fit(size.w, size.h);
         let frame = art.inset(-rim);
         if let Some(hit) = focus {
@@ -237,7 +252,7 @@ impl Draw<'_> {
                 active: focus.is_some(),
             },
         );
-        self.draw_cover(image, art, rim * 1.5);
+        self.draw_cover(image, art, rim * if self.p.shelf() { 0.7 } else { 1.5 });
         frame
     }
     fn tile_focus(&mut self, hit: Hit, frame: Rect, radius: f32) {
@@ -248,7 +263,34 @@ impl Draw<'_> {
         } else {
             target
         };
-        self.focus(rect, radius + border);
+        if self.p.shelf() {
+            self.focus_corners(rect, radius + border, border);
+        } else {
+            self.focus(rect, radius + border);
+        }
+    }
+    /// Four rounded brackets around the card instead of a solid backing.
+    fn focus_corners(&mut self, rect: Rect, radius: f32, width: f32) {
+        use Point::*;
+        let r = rect.inset(width * 0.5);
+        let radius = radius - width * 0.5;
+        let arm = radius + r.w().min(r.h()) * 0.1;
+        for (x, y, sx, sy) in [
+            (r.l, r.t, 1., 1.),
+            (r.r, r.t, -1., 1.),
+            (r.r, r.b, -1., -1.),
+            (r.l, r.b, 1., -1.),
+        ] {
+            self.path(
+                &[
+                    Move(x, y + arm * sy),
+                    Line(x, y + radius * sy),
+                    Quad(x, y, x + radius * sx, y),
+                    Line(x + arm * sx, y),
+                ],
+                Ink::Stroke(self.p.accent, width),
+            );
+        }
     }
     pub fn tile(&mut self, item: &Entry, slot: Rect, selected: bool, live: bool) -> Rect {
         self.tile_at(
@@ -300,7 +342,7 @@ impl Draw<'_> {
                     self.tile_focus(hit, r, side * 0.19);
                 }
                 self.glass(r, selected);
-                self.draw_face(item, r.enlarge(0.897), art);
+                self.plated_face(item, r, art);
                 r
             }
         };
@@ -429,6 +471,25 @@ mod tests {
                 failed.then(|| Image::File("custom.png".into(), 1536))
             );
             assert_eq!(loader.requests.len(), if failed { 2 } else { 1 });
+        }
+    }
+
+    #[test]
+    fn shelf_tiles_use_flat_cards_and_corner_brackets() {
+        for theme in THEMES.iter().filter(|p| p.shelf()) {
+            let h = home(false);
+            let item = Entry::system_folder(Platform::new("wii", "Wii", "wii", "").into());
+            let mut canvas = Canvas::default();
+            let mut d = Draw::new(&mut canvas, h.panel(), theme, h.now, false);
+            d.tile(&item, Rect::square(300., 300., 200.), true, false);
+            assert!(canvas.images.iter().any(|(image, _)| matches!(
+                image,
+                Image::Surface(Surface::Key {
+                    kind: Key::Card { case: false },
+                    ..
+                })
+            )));
+            assert!(!canvas.fills.iter().any(|(_, color)| *color == theme.focus));
         }
     }
 

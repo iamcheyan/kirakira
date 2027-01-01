@@ -15,15 +15,23 @@ pub enum Surface {
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Key {
-    Tile { active: bool },
-    Case { active: bool },
+    Tile {
+        active: bool,
+    },
+    Case {
+        active: bool,
+    },
+    /// Flat card, white or charcoal to suit the theme. Selection is drawn around it, so it has no active state.
+    Card {
+        case: bool,
+    },
 }
 impl Key {
     pub fn radius(self) -> f32 {
-        if matches!(self, Self::Case { .. }) {
-            0.088
-        } else {
-            0.19
+        match self {
+            Self::Case { .. } | Self::Card { case: true } => 0.088,
+            Self::Card { case: false } => 0.15,
+            Self::Tile { .. } => 0.19,
         }
     }
 }
@@ -142,6 +150,24 @@ impl KeyShader {
     }
 }
 
+// An even card with a soft shadow below and no gloss or inner outline.
+fn card(x: f32, y: f32, px: f32, radius: f32, base: Rgb, dark: bool) -> i32 {
+    let shade = if dark { BLACK } else { [92., 82., 74.] };
+    let top = if dark { mix(base, WHITE, 0.09) } else { WHITE };
+    let d = rounded(x, y, radius);
+    let cover = edge(d, px);
+    let gap = rounded(x, y - 0.022, radius).max(0.);
+    let shadow = (-gap * 34.).exp() * if dark { 0.5 } else { 0.30 };
+    if cover == 0. {
+        return argb(shade, shadow);
+    }
+    let face = mix(top, base, y + 0.5);
+    let lip = (1. + d * 42.).clamp(0., 1.) * (y + 0.5).clamp(0., 1.);
+    let face = mix(face, shade, lip * if dark { 0.3 } else { 0.13 });
+    let alpha = cover + shadow * (1. - cover);
+    argb(mix(shade, face, cover / alpha), alpha)
+}
+
 // The back lip and tab sit under a rounded, raised front. The caller adds the
 // platform mark or a user-selected cover to this texture before caching it.
 fn folder(x: f32, y: f32, px: f32, tint: Rgb) -> i32 {
@@ -182,6 +208,17 @@ pub fn surface(size: usize, surface: Surface) -> Vec<i32> {
             render(size, 0.5, |x, y| folder(x, y, size as f32, accent))
         }
         Surface::Key {
+            kind: kind @ Key::Card { .. },
+            tile,
+            dark,
+            ..
+        } => {
+            let (px, base) = (size as f32 / 1.25, rgb(tile as i32));
+            render(size, 0.625, |x, y| {
+                card(x, y, px, kind.radius(), base, dark)
+            })
+        }
+        Surface::Key {
             kind,
             tile,
             tint,
@@ -215,6 +252,26 @@ fn render(size: usize, half: f32, sample: impl Fn(f32, f32) -> i32) -> Vec<i32> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn card_is_opaque_and_white_with_only_a_shadow_outside() {
+        for case in [false, true] {
+            let pixels = surface(
+                200,
+                Surface::Key {
+                    kind: Key::Card { case },
+                    tile: 0xfffdfdfc,
+                    tint: 0xff16bfae,
+                    dark: false,
+                },
+            );
+            let at = |x: usize, y: usize| pixels[y * 200 + x] as u32;
+            assert!(at(100, 100) & 0xff > 250 && at(100, 100) >> 24 == 255);
+            assert_eq!(at(0, 0) >> 24, 0);
+            let (above, below) = (at(100, 17) >> 24, at(100, 183) >> 24);
+            assert!(below > above && below < 128);
+        }
+    }
 
     #[test]
     fn folder_has_a_raised_tab_and_a_solid_face() {

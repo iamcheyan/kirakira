@@ -1,6 +1,10 @@
 match text {
     "Icon pack" => ("アイコンパック", "图标包"),
     "System icons" => ("システムアイコン", "系统图标"),
+    "3DS Style (Light)" => ("3DS風（ライト）", "3DS 风格（浅色）"),
+    "3DS Style (Dark)" => ("3DS風（ダーク）", "3DS 风格（深色）"),
+    "3DS Style Light" => ("3DS風 ライト", "3DS 风格 浅色"),
+    "3DS Style Dark" => ("3DS風 ダーク", "3DS 风格 深色"),
     "Icon shape" => ("アイコンの形", "图标形状"),
     "Original" => ("元の形", "原始"),
     "Circle" => ("円形", "圆形"),

@@ -8,6 +8,8 @@ pub enum Season {
     Autumn,
     Winter,
     Stars,
+    /// A quiet shelf with flat cards and no drifting particles.
+    Shelf,
 }
 #[derive(Debug)]
 pub struct Palette {
@@ -41,7 +43,7 @@ pub struct Palette {
     pub top_stars: [Color; 4],
     pub toolbar: [Color; 7],
 }
-pub static THEMES: [Palette; 10] = [
+pub static THEMES: [Palette; 12] = [
     Palette {
         id: "KIRAKIRA_LIGHT",
         dark: false,
@@ -372,9 +374,78 @@ pub static THEMES: [Palette; 10] = [
             0xffa8adc4, 0xffffa3d0, 0xffecba09, 0xff5eccc5, 0xff78d5fc, 0xffbbb8ff, 0xffa8adc4,
         ],
     },
+    Palette {
+        id: "SHELF_3DS",
+        dark: false,
+        swatch: 0xff16bfae,
+        label: "3DS Style (Light)",
+        ink: 0xff44474c,
+        season: Season::Shelf,
+        hero_ink: 0xff44474c,
+        muted: 0xff6c6f75,
+        canvas: 0xffebe9e8,
+        tile: 0xfffdfdfc,
+        panel: 0xfbf7f6f4,
+        hairline: 0x2c55504a,
+        selection: 0xffc5ece6,
+        focus: 0xff08776c,
+        blue: 0xff1c86d1,
+        accent: 0xff16bfae,
+        accent_glow: 0x2c16bfae,
+        accent_soft: 0xff38a9e4,
+        star_gold: 0xfff0a71c,
+        accent_ink: 0xff08776c,
+        backdrop_ramp: [0xfff3f3f7, 0xffeeedf0, 0xffebe9e8, 0xffe5e2df],
+        backdrop_washes: [0; 4],
+        halo_outer: 0x5216bfae,
+        halo_outer_shadow: 0x8616bfae,
+        halo_core: 0xff4fcfc2,
+        halo_core_shadow: 0xa416bfae,
+        button_secondary: 0xffe3e0dc,
+        top_stars: [0; 4],
+        toolbar: [
+            0xff6c7f8c, 0xffe8505b, 0xfff08c1a, 0xff16a88f, 0xff2b8fdc, 0xff8a63d2, 0xff6c7f8c,
+        ],
+    },
+    Palette {
+        id: "SHELF_3DS_DARK",
+        dark: true,
+        swatch: 0xff35d6c4,
+        label: "3DS Style (Dark)",
+        ink: 0xfff0f0ee,
+        season: Season::Shelf,
+        hero_ink: 0xfff0f0ee,
+        muted: 0xffabaeb2,
+        canvas: 0xff1b1c1e,
+        tile: 0xff3a3c40,
+        panel: 0xfc26282b,
+        hairline: 0x2ce8e6e2,
+        selection: 0xff1f4f4a,
+        focus: 0xff08776c,
+        blue: 0xff6cc0f5,
+        accent: 0xff35d6c4,
+        accent_glow: 0x4035d6c4,
+        accent_soft: 0xff7cc8f2,
+        star_gold: 0xffffcb5c,
+        accent_ink: 0xff5fe3d4,
+        backdrop_ramp: [0xff292a2d, 0xff232427, 0xff1e1f21, 0xff191a1c],
+        backdrop_washes: [0; 4],
+        halo_outer: 0x6e35d6c4,
+        halo_outer_shadow: 0xb835d6c4,
+        halo_core: 0xff35d6c4,
+        halo_core_shadow: 0xd435d6c4,
+        button_secondary: 0xff323438,
+        top_stars: [0; 4],
+        toolbar: [
+            0xffa9bac6, 0xffff8089, 0xffffb35a, 0xff5bd9bf, 0xff74c0f7, 0xffbb9cf5, 0xffa9bac6,
+        ],
+    },
 ];
 
 impl Palette {
+    pub fn shelf(&self) -> bool {
+        self.season == Season::Shelf
+    }
     pub fn system_pill(&self, system: &str) -> (Color, Color, Color) {
         match system.to_ascii_lowercase().as_str() {
             "n3ds" | "3ds" | "nes" | "famicom" | "fds" | "snes" | "snesna" | "switch"

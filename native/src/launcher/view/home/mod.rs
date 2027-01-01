@@ -38,8 +38,14 @@ pub fn particles_area(h: &Home, slot: usize) -> Rect {
 
 /// Paint Home behind the sheet without exposing its controls to touch or TalkBack.
 pub fn draw_folder_background(d: &mut Draw, h: &Home, layout: Layout) {
-    let Some(r) = layout.folder else { return };
+    let Some(r) = layout.folder else {
+        if layout.header_caption && h.b.items_count() != 0 {
+            shelf_tray(d, layout);
+        }
+        return;
+    };
     let home = Layout::home(d.panel, h.density, true);
+    shelf_tray(d, home);
     for (i, key) in h.b.home_backdrop(home.capacity()).iter().enumerate() {
         if let Some(item) = h.b.entry(key) {
             d.tile(item, home.tile(i), false, h.running.suspended.contains(key));
@@ -48,6 +54,33 @@ pub fn draw_folder_background(d: &mut Draw, h: &Home, layout: Layout) {
     d.tree.nodes.clear();
     d.fill(d.panel.screen(), d.p.pick(0x66303a49, 0x99000000));
     d.sheet(r);
+}
+
+/// A shallow recess behind the Home grid. It stays put while pages turn.
+fn shelf_tray(d: &mut Draw, layout: Layout) {
+    if !d.p.shelf() {
+        return;
+    }
+    let first = layout.tile(0);
+    let last = layout.tile(layout.capacity() - 1);
+    let x = ((layout.pitch - layout.size) * 0.5).clamp(12., 44.);
+    let y = ((layout.step - layout.size) * 0.5).clamp(8., 44.);
+    let r = Rect::new(first.l - x, first.t - y, last.r + x, last.b + y);
+    let radius = layout.size * 0.15 + x.min(y);
+    d.round(r.offset(0., 2.5), radius, alpha(WHITE, d.p.pick(220, 22)));
+    d.gradient(
+        r,
+        radius,
+        &d.p.pick(
+            [
+                0xf0d3cec8, 0xf0dedad5, 0xf0e1ddd9, 0xf0e3e0dc, 0xf0e5e2de, 0xf0e6e3df,
+            ],
+            [
+                0xf00e0f10, 0xf0131415, 0xf0151617, 0xf0161718, 0xf0171819, 0xf018191b,
+            ],
+        ),
+    );
+    d.edge(r, radius, d.p.pick(0x24554c42, 0x50000000), 1.5);
 }
 
 fn library(d: &mut Draw, h: &Home, mut layout: Layout, mut opacity: u8) {

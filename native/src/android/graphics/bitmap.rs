@@ -471,6 +471,7 @@ fn icon<'a>(
             }
         }
     };
+    let system = themed.is_none();
     let drawable = if let Some(drawable) = themed {
         drawable
     } else {
@@ -485,26 +486,66 @@ fn icon<'a>(
     };
     let image = empty(env, width, width)?;
     initialize(env, image, |env, image| {
-        let canvas = Canvas::bitmap(env, image)?;
-        call!(
-            env,
+        let canvas = Canvas::bitmap(env, &mut *image)?;
+        if env.is_instance_of(
             &drawable,
-            "setBounds",
-            "(IIII)V",
-            Int(0),
-            Int(0),
-            Int(width),
-            Int(width)
-        )?;
-        call!(
-            env,
-            &drawable,
-            "draw",
-            "(Landroid/graphics/Canvas;)V",
-            obj(&canvas)
-        )?;
+            jstr!("android/graphics/drawable/AdaptiveIconDrawable"),
+        )? {
+            // Draw the layers ourselves. The drawable would apply the system
+            // mask, leaving a circle inside the launcher's square tile. Each
+            // layer is 108 dp across, with the middle 72 dp visible.
+            let bleed = width / 4;
+            for layer in ["getBackground", "getForeground"] {
+                let layer = env
+                    .call_method(
+                        &drawable,
+                        jni::strings::JNIString::from(layer),
+                        jni::jni_sig!("()Landroid/graphics/drawable/Drawable;"),
+                        &[],
+                    )?
+                    .l()?;
+                if !layer.is_null() {
+                    draw_drawable(env, &layer, &canvas, -bleed, width + bleed)?;
+                }
+            }
+            return Ok(());
+        }
+        draw_drawable(env, &drawable, &canvas, 0, width)?;
+        // Seat older cut-out icons on white so they fill the same square.
+        // Icon packs keep the shapes their artists chose.
+        if system && spec::cut_corners(&pixels(env, image)?, width as usize) {
+            call!(env, &*image, "eraseColor", "(I)V", Int(-1))?;
+            let inset = width / 10;
+            draw_drawable(env, &drawable, &canvas, inset, width - inset)?;
+        }
         Ok(())
     })
+}
+fn draw_drawable(
+    env: &mut Env,
+    drawable: &JObject,
+    canvas: &Canvas,
+    start: i32,
+    end: i32,
+) -> Result<()> {
+    call!(
+        env,
+        drawable,
+        "setBounds",
+        "(IIII)V",
+        Int(start),
+        Int(start),
+        Int(end),
+        Int(end)
+    )?;
+    call!(
+        env,
+        drawable,
+        "draw",
+        "(Landroid/graphics/Canvas;)V",
+        obj(canvas)
+    )?;
+    Ok(())
 }
 fn blur_image<'a>(env: &mut Env<'a>, source: Bitmap<'a>, transparent: bool) -> Result<Bitmap<'a>> {
     let (w, h, mut data) = with_bitmap(env, source, |env, source| -> Result<_> {
