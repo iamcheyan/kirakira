@@ -232,6 +232,10 @@ impl Home {
         self.installed = installed;
         self.b.install(scan, &mut self.prefs, self.dual);
         if first {
+            if self.prefs.flag("homeVideos", false) {
+                self.refresh_videos();
+                self.b.visit(Location::Tab(browser::Tab::Videos));
+            }
             self.focus.entered_at = self.now;
         }
         self.refresh_layout();
@@ -440,14 +444,34 @@ mod tests {
         h.b.focus_surface(SurfaceFocus::Tool(HeaderTool::Primary));
         assert_eq!(h.launch(), Some(Route::VideoMenu));
         assert_eq!(h.b.tab(), &browser::Tab::Videos);
-        h.back();
-        assert_eq!(h.b.tab(), &browser::Tab::Home);
+        assert_eq!(h.back(), Some(Route::Finish));
+        assert_eq!(h.b.tab(), &browser::Tab::Videos);
+        h.activate(Hit::Category(false), Gesture::Tap, false);
         assert_eq!(h.b.items(), programs);
         h.b.focus_surface(SurfaceFocus::Tool(HeaderTool::Category));
         h.launch();
         assert_eq!(h.b.tab(), &browser::Tab::Videos);
         h.activate(Hit::Category(false), Gesture::Tap, false);
         assert_eq!(h.b.items(), programs);
+    }
+
+    #[test]
+    fn last_home_category_survives_a_cold_start() {
+        let mut h = home(true);
+        h.activate(Hit::Category(true), Gesture::Tap, false);
+        assert!(h.prefs.flag("homeVideos", false));
+        let restart = |prefs| {
+            let mut restored =
+                Home::new("test".into(), prefs, Default::default(), Default::default());
+            restored.attach([screen(1920, 1080), screen(1280, 960)], true);
+            restored.install(example(7, 16, 31), Default::default());
+            restored
+        };
+        let mut restored = restart(h.prefs.clone());
+        assert_eq!(restored.b.tab(), &browser::Tab::Videos);
+        restored.activate(Hit::Category(false), Gesture::Tap, false);
+        let restored = restart(restored.prefs);
+        assert_eq!(restored.b.tab(), &browser::Tab::Home);
     }
 
     #[test]

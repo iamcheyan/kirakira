@@ -249,6 +249,7 @@ impl Prefs {
 fn portable(key: &str) -> Option<&'static str> {
     Some(match key {
         "appsHome"
+        | "homeVideos"
         | "swap"
         | "swapAB"
         | "singleScreen"

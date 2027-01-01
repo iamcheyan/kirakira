@@ -324,11 +324,13 @@ impl Home {
             return None;
         } else if !self.b.loaded() {
             return None;
-        } else if self.b.tab() == &crate::library::browser::Tab::Videos {
-            self.tab(crate::library::shelf::HOME);
         } else if !self.b.home() {
-            let previous = self.b.tab().as_key().to_owned();
-            self.visit(Location::HomeItem(&previous));
+            if self.prefs.flag("homeVideos", false) {
+                self.category(true);
+            } else {
+                let previous = self.b.tab().as_key().to_owned();
+                self.visit(Location::HomeItem(&previous));
+            }
         } else {
             return Some(Route::Finish);
         }

@@ -168,12 +168,24 @@ impl SavedView {
         }
     }
     fn apply(self, home: &mut Home, pages: &mut crate::launcher::pages::Pages) {
+        let mut tab = crate::library::browser::Tab::parse(&self.tab);
+        if matches!(
+            tab,
+            crate::library::browser::Tab::Home | crate::library::browser::Tab::Videos
+        ) {
+            let video = home
+                .prefs
+                .flag("homeVideos", tab == crate::library::browser::Tab::Videos);
+            home.prefs.set("homeVideos", video);
+            tab = if video {
+                home.refresh_videos();
+                crate::library::browser::Tab::Videos
+            } else {
+                crate::library::browser::Tab::Home
+            };
+        }
         home.clear_focus();
-        home.b.visit(Location::Saved(
-            crate::library::browser::Tab::parse(&self.tab),
-            &self.item,
-            self.filter,
-        ));
+        home.b.visit(Location::Saved(tab, &self.item, self.filter));
         home.refresh_layout();
         pages.load(home, &self.pages);
     }
@@ -640,8 +652,12 @@ impl Runtime {
                         hw.brightness = c.light.percent();
                     }
                     let write_changed = rt.h.hw.write_settings != hw.write_settings;
+                    let access_changed = rt.h.hw.file_access != hw.file_access;
                     let changed = hw != rt.h.hw;
                     if changed {
+                        if access_changed && rt.h.b.tab() == &crate::library::browser::Tab::Videos {
+                            rt.h.refresh_videos();
+                        }
                         rt.h.hw = hw;
                     }
                     if rt.host.role == 0

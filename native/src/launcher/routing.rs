@@ -113,7 +113,8 @@ impl Home {
         self.sound(Cue::Confirm, 0);
         match i {
             StatusButton::Home => {
-                self.tab(shelf::HOME);
+                self.clear_focus();
+                self.category(self.prefs.flag("homeVideos", false));
                 None
             }
             StatusButton::Playing => Some(Route::Playing),
@@ -333,7 +334,11 @@ impl Home {
         }
     }
 
-    fn category(&mut self, video: bool) {
+    pub(super) fn category(&mut self, video: bool) {
+        if !self.b.loaded() || self.b.moving() {
+            return;
+        }
+        self.prefs.set("homeVideos", video);
         let target = if video {
             browser::Tab::Videos
         } else {
