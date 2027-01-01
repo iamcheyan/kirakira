@@ -16,7 +16,10 @@ fn horizontal(from: usize, count: usize, cols: usize, capacity: usize, direction
     if next < count && next / cols == from / cols {
         return next;
     }
-    let target = (page as i32 + direction).rem_euclid(pages.len() as i32) as usize;
+    let target = (page as i32 + direction).clamp(0, pages.len() as i32 - 1) as usize;
+    if target == page {
+        return from;
+    }
     let rows = pages[target].chunks(cols);
     let dst = rows.clone().nth(row).or_else(|| rows.last()).unwrap();
     if direction < 0 {
@@ -116,19 +119,18 @@ fn replay(count: usize, history: Vec<Op>) {
                 } else {
                     dir * cols as i32
                 };
-                let grid = b.grid();
-                let predicted = b.predict(delta, |_| grid).unwrap().key.clone();
+                let predicted = b.predict(delta).unwrap().key.clone();
                 cursor = if matches!(op, Op::Left | Op::Right) {
                     horizontal(cursor, count, cols, capacity, dir)
                 } else {
                     vertical(cursor, count, cols, dir)
                 };
-                b.step(delta, |_| grid);
+                b.step(delta);
                 assert_eq!(b.selected().unwrap().key, predicted);
             }
             Op::Previous | Op::Next => {
                 cursor = (((cursor / capacity) as i32 + dir)
-                    .rem_euclid(count.div_ceil(capacity) as i32)
+                    .clamp(0, count.div_ceil(capacity) as i32 - 1)
                     as usize
                     * capacity
                     + cursor % capacity)
@@ -207,8 +209,7 @@ proptest! {
             if i.abs() > 3 {
                 b.page(i);
             } else {
-                let grid = b.grid();
-                b.step(i, |_| grid);
+                b.step(i);
             }
             prop_assert!(
                 b.selected().is_some()
@@ -227,60 +228,23 @@ proptest! {
     }
 
     #[test]
-    fn artwork_prediction_and_navigation_follow_visible_systems_in_home_order(
-        sizes in prop::array::uniform3(0usize..=16),
-        art in 0u8..8,
-        hidden in 0u8..8,
-        row in 0usize..3,
+    fn folder_edges_keep_the_current_list(
+        count in 1usize..17,
         forward in any::<bool>(),
     ) {
-        let mut scan = example(4, 16, 0);
-        let mut folders: [Vec<String>; 4] = Default::default();
-        // sys0 fills one 3 x 3 page. The other folders may span multiple pages.
-        let counts = [9, sizes[0], sizes[1], sizes[2]];
-        for (i, mut e) in std::mem::take(&mut scan.games).into_iter().enumerate() {
-            let id = i / 16;
-            if i % 16 >= counts[id] {
-                continue;
-            }
-            if id > 0 && art & (1 << (id - 1)) != 0 {
-                e.art.hero.path = Some("banner.jpg".into());
-            }
-            folders[id].push(e.key.clone());
-            scan.games.push(e);
-        }
         let mut prefs = Prefs::default();
         let mut b = Browser::new(&mut prefs);
-        b.install(scan, &mut prefs, false);
-        let pin = folders[0][0].clone();
-        b.edit_shelf(|s| s.add(HOME, &pin));
-        b.edit_shelf(|s| s.reorder(HOME, &["sys0".into(), pin, "sys2".into(), "sys1".into(), "sys3".into()]));
-        for id in 1..=3 {
-            b.edit_shelf(|s| s.show(&format!("sys{id}"), hidden & (1 << (id - 1)) == 0));
-        }
+        b.install(example(2, count, 0), &mut prefs, false);
         b.visit(Location::Tab(Tab::Folder("sys0".into())));
         b.resize(Grid { columns: 3, rows: 3 });
-        b.go(row * 3 + if forward { 2 } else { 0 });
-
-        let order = if forward { [2, 1, 3] } else { [3, 1, 2] };
-        let target = order.into_iter().find(|&id| {
-            !folders[id].is_empty() && hidden & (1 << (id - 1)) == 0
-        }).unwrap_or(0);
-        let illustrated = target > 0 && art & (1 << (target - 1)) != 0;
-        let (cols, rows) = if target == 0 { (3, 3) } else if illustrated { (2, 2) } else { (4, 3) };
-        let mut pages = folders[target].chunks(cols * rows);
-        let page = if forward { pages.next() } else { pages.next_back() }.unwrap();
-        let line = page.chunks(cols).take(row + 1).next_back().unwrap();
-        let expected = if forward { line.first() } else { line.last() }.unwrap();
+        let edge = if forward { b.items_count() - 1 } else { 0 };
+        b.go(edge);
+        let key = b.selected().unwrap().key.clone();
         let dir = if forward { 1 } else { -1 };
-        let arriving = |has_art| if has_art {
-            Grid { columns: 2, rows: 2 }
-        } else {
-            Grid { columns: 4, rows: 3 }
-        };
-        prop_assert_eq!(&b.predict(dir, arriving).unwrap().key, expected);
-        b.step(dir, arriving);
-        prop_assert_eq!(&b.selected().unwrap().key, expected);
+        prop_assert_eq!(&b.predict(dir).unwrap().key, &key);
+        b.step(dir);
+        prop_assert_eq!(b.tab().as_key(), "sys0");
+        prop_assert_eq!(b.cursor(), edge);
     }
 
     #[test]
@@ -297,10 +261,10 @@ proptest! {
             rows: rows as i32,
         };
         let dir = if forward { 1 } else { -1 };
-        let actual = grid.destination(from as i32, count as i32, dir, count as i32);
+        let actual = grid.destination(from as i32, count as i32, dir).unwrap_or(from as i32);
         prop_assert_eq!(
             actual,
-            Some(horizontal(from, count, cols, cols * rows, dir) as i32)
+            horizontal(from, count, cols, cols * rows, dir) as i32
         );
     }
 }

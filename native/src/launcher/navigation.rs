@@ -144,10 +144,7 @@ impl Home {
             } else {
                 delta
             };
-            let panel = self.panel();
-            self.b.step(self.focus.stride, |art| {
-                Layout::folder_preview(panel, self.density, art).grid
-            });
+            self.b.step(self.focus.stride);
             if self.b.tab() != &tab {
                 self.refresh_layout();
                 self.focus.entered_at = self.now;
@@ -164,17 +161,13 @@ impl Home {
         }
         self.sound(cue, delta);
     }
-    fn turn(&mut self, from: usize, delta: i32) {
+    fn turn(&mut self, from: usize, _delta: i32) {
         let pages = self.b.pages() as i32;
         let width = self.page_width();
         let pager = &mut self.focus.pager;
         pager.selected = from as i32;
         let target = self.b.page_index() as i32;
-        let step = if delta < 0 {
-            -(pager.selected - target).rem_euclid(pages)
-        } else {
-            (target - pager.selected).rem_euclid(pages)
-        };
+        let step = target - pager.selected;
         if self.hw.motion {
             pager.settle(pages, width, step);
         } else {
@@ -188,8 +181,12 @@ impl Home {
         self.clear_focus();
         if self.b.pages() > 1 {
             self.b.page(delta);
-            self.turn(from, delta);
-            self.sound(Cue::Page, delta);
+            if self.b.page_index() != from {
+                self.turn(from, delta);
+                self.sound(Cue::Page, delta);
+            } else {
+                self.sound(Cue::Bump, delta);
+            }
         } else {
             self.sound(if unfocused { Cue::Focus } else { Cue::Bump }, delta);
         }
@@ -202,7 +199,7 @@ impl Home {
         if cancel {
             pager.settle(pages, width, 0);
         } else {
-            pager.release(pages, width, velocity);
+            pager.release_bounded(pages, width, velocity);
         }
         let step = pager.last_step;
         if !self.hw.motion {

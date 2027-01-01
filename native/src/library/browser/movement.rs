@@ -70,67 +70,21 @@ impl Browser {
             }
         }
     }
-    fn adjacent(&self, delta: i32) -> Option<&str> {
-        if self.moving() || !self.system() {
-            return None;
-        }
-        let home = self.view.shelf.row(HOME);
-        if let Some(start) = home.iter().position(|k| k == self.tab().as_key()) {
-            for step in 1..home.len() {
-                let i = (start as i64 + step as i64 * delta.signum() as i64)
-                    .rem_euclid(home.len() as i64) as usize;
-                let id = &home[i];
-                if self.view.shelf.visible(id)
-                    && self
-                        .store
-                        .index
-                        .get(id)
-                        .is_some_and(|e| matches!(e.kind, Kind::System(_)) && e.count > 0)
-                {
-                    return Some(id);
-                }
-            }
-        }
-        None
+    fn destination(&self, delta: i32) -> usize {
+        self.grid()
+            .destination(self.cursor() as i32, self.items().len() as i32, delta)
+            .map_or(self.cursor(), |index| index as usize)
     }
-    fn destination(
-        &self,
-        delta: i32,
-        folder_grid: impl FnOnce(bool) -> Grid,
-    ) -> (Option<&str>, usize) {
-        if let Some(index) =
-            self.grid()
-                .destination(self.cursor() as i32, self.items().len() as i32, delta, 0)
-        {
-            return (None, index as usize);
-        }
-        let adjacent = self.adjacent(delta);
-        let row = (self.cursor() - self.start()) as i32 / self.grid().columns.max(1);
-        let (grid, count) = if let Some(id) = adjacent {
-            let folder = &self.store.index[id];
-            (folder_grid(folder.illustrated_folder), folder.count)
-        } else {
-            (self.grid(), self.items().len())
-        };
-        (adjacent, grid.enter(row, delta, count as i32) as usize)
-    }
-    pub fn predict(&self, delta: i32, folder_grid: impl FnOnce(bool) -> Grid) -> Option<&Entry> {
+    pub fn predict(&self, delta: i32) -> Option<&Entry> {
         if self.moving() {
             return self.selected();
         }
-        match self.destination(delta, folder_grid) {
-            (None, i) => self.entry_at(self.items(), i),
-            (Some(id), i) => self.entry_at(&self.preview(id)?.keys, i),
-        }
+        self.entry_at(self.items(), self.destination(delta))
     }
-    pub fn step(&mut self, delta: i32, folder_grid: impl FnOnce(bool) -> Grid) {
+    pub fn step(&mut self, delta: i32) {
         if self.items().is_empty() {
             return;
         }
-        let (adjacent, index) = self.destination(delta, folder_grid);
-        if let Some(id) = adjacent {
-            self.open(Tab::Folder(id.to_owned()));
-        }
-        self.go(index);
+        self.go(self.destination(delta));
     }
 }

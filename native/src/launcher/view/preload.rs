@@ -15,7 +15,7 @@ pub struct Plan {
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
     Folder(Panel, Density),
-    Move(i32, Panel, Panel, Density),
+    Move(i32, Panel),
 }
 
 pub fn delay(h: &Home) -> Option<u32> {
@@ -45,7 +45,7 @@ impl Plan {
             } else {
                 h.panel()
             };
-            Action::Move(stride, h.panel(), artwork_panel, h.density)
+            Action::Move(stride, artwork_panel)
         } else {
             return None;
         };
@@ -76,10 +76,8 @@ impl Plan {
                     }
                 }
             }
-            Action::Move(stride, panel, artwork_panel, density) => {
-                if let Some(e) = b.predict(stride, |art| {
-                    Layout::folder_preview(panel, density, art).grid
-                }) {
+            Action::Move(stride, artwork_panel) => {
+                if let Some(e) = b.predict(stride) {
                     let folder_game = artwork_panel.single && b.side_cover_folder(e).is_some();
                     let photo = if folder_game {
                         e.art.box_art()
@@ -145,7 +143,7 @@ mod tests {
         }
     }
     #[test]
-    fn crossing_systems_uses_the_arriving_folders_grid() {
+    fn moving_past_a_folder_edge_keeps_the_current_folder() {
         use crate::input::Key;
         let mut h = home(false);
         let mut scan = example(2, 16, 0);
@@ -156,17 +154,12 @@ mod tests {
         h.set_density(Density::Medium);
         h.tab("sys1");
         assert!(!h.layout().side());
-        let panel = h.panel();
-        let expected =
-            h.b.predict(-1, |art| Layout::folder_preview(panel, h.density, art).grid)
-                .unwrap()
-                .key
-                .clone();
+        let expected = h.b.predict(-1).unwrap().key.clone();
         h.move_cursor(Key::Left, false);
-        assert_eq!(h.b.tab().as_key(), "sys0");
-        assert!(h.layout().side());
-        assert_eq!(h.b.page_index(), h.b.pages() - 1);
-        assert_eq!(h.b.cursor(), h.b.start() + h.b.grid().columns as usize - 1);
+        assert_eq!(h.b.tab().as_key(), "sys1");
+        assert!(!h.layout().side());
+        assert_eq!(h.b.page_index(), 0);
+        assert_eq!(h.b.cursor(), 0);
         assert_eq!(h.b.selected().unwrap().key, expected);
     }
     #[test]

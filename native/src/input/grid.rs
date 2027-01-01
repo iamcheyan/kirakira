@@ -7,9 +7,8 @@ pub struct Grid {
 }
 
 impl Grid {
-    /// None asks the host for the next system's size. Only the rare wrap
-    /// needs the shelf lookup, which may also choose to wrap in this folder.
-    pub fn destination(self, from: i32, count: i32, delta: i32, adjacent: i32) -> Option<i32> {
+    /// Return None at the ends of the list.
+    pub fn destination(self, from: i32, count: i32, delta: i32) -> Option<i32> {
         if count <= 0 || self.columns <= 0 || self.rows <= 0 || !(0..count).contains(&from) {
             return Some(0);
         }
@@ -33,22 +32,9 @@ impl Grid {
         let page = from / capacity + delta;
         let row = from % capacity / cols;
         if page < 0 || page > (count - 1) / capacity {
-            return (adjacent > 0).then(|| self.enter(row, delta, adjacent));
+            return None;
         }
         Some(self.edge(page * capacity, row, delta, count))
-    }
-    /// Preserve the departing row, but measure the page in the arriving grid.
-    pub fn enter(self, row: i32, delta: i32, count: i32) -> i32 {
-        if count <= 0 || self.columns <= 0 || self.rows <= 0 {
-            return 0;
-        }
-        let capacity = self.columns * self.rows;
-        let start = if delta > 0 {
-            0
-        } else {
-            (count - 1) / capacity * capacity
-        };
-        self.edge(start, row, delta, count)
     }
     fn edge(self, first: i32, row: i32, delta: i32, len: i32) -> i32 {
         let cols = self.columns;
@@ -169,21 +155,21 @@ mod tests {
             columns: 5,
             rows: 2,
         };
-        assert_eq!(grid.destination(1, 8, 5, 0), Some(6));
-        assert_eq!(grid.destination(6, 8, -5, 0), Some(1));
-        assert_eq!(grid.destination(4, 8, 5, 0), Some(7));
-        assert_eq!(grid.destination(3, 8, -5, 0), Some(3));
-        assert_eq!(grid.destination(6, 8, 5, 0), Some(6));
+        assert_eq!(grid.destination(1, 8, 5), Some(6));
+        assert_eq!(grid.destination(6, 8, -5), Some(1));
+        assert_eq!(grid.destination(4, 8, 5), Some(7));
+        assert_eq!(grid.destination(3, 8, -5), Some(3));
+        assert_eq!(grid.destination(6, 8, 5), Some(6));
     }
 
     #[test]
-    fn crosses_systems_only_at_library_edges() {
+    fn crosses_pages_without_wrapping_at_list_edges() {
         let grid = Grid {
             columns: 5,
             rows: 2,
         };
-        assert_eq!(grid.destination(9, 14, 1, 0), Some(10));
-        assert_eq!(grid.destination(13, 14, 1, 0), None);
-        assert_eq!(grid.destination(5, 14, -1, 12), Some(11));
+        assert_eq!(grid.destination(9, 14, 1), Some(10));
+        assert_eq!(grid.destination(13, 14, 1), None);
+        assert_eq!(grid.destination(0, 14, -1), None);
     }
 }

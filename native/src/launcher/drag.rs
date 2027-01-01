@@ -11,17 +11,18 @@ const EDGE_WAIT: i64 = 450;
 
 impl Home {
     pub fn finish_artwork(&mut self, width: f32, velocity: Option<f32>) {
-        let count = self.b.highlighted_row().0.len();
-        let step = self
-            .focus
-            .artwork
-            .release(crate::launcher::interaction::SwipeRelease {
+        let (row, index) = self.b.highlighted_row();
+        let count = row.len();
+        let step = self.focus.artwork.release_bounded(
+            crate::launcher::interaction::SwipeRelease {
                 width,
                 count,
                 velocity,
                 now_ms: self.now,
                 motion: self.hw.motion,
-            });
+            },
+            index,
+        );
         self.step_artwork(step);
     }
     pub fn step_artwork(&mut self, step: i32) {
@@ -29,7 +30,10 @@ impl Home {
         if step == 0 || self.b.moving() || row.len() < 2 {
             return;
         }
-        let target = (i as i64 + i64::from(step)).rem_euclid(row.len() as i64) as usize;
+        let target = (i as i64 + i64::from(step)).clamp(0, row.len() as i64 - 1) as usize;
+        if target == i {
+            return;
+        }
         let tray = self.b.tray_focused();
         self.clear_focus();
         if tray {
@@ -434,14 +438,16 @@ mod tests {
         );
     }
     #[test]
-    fn swiping_artwork_wraps_in_the_current_folder_and_cancel_preserves_selection() {
+    fn swiping_artwork_stops_at_the_edge_and_cancel_preserves_selection() {
         let mut h = home(true);
         h.tab("sys0");
         let top = 1 - h.grid_slot();
         let width = h.panels[top].w;
         let count = h.b.items_count();
-        h.b.go(count - 1);
-        h.focus.artwork.drag(width, -0.6 * width);
+        h.b.go(count - 2);
+        h.focus
+            .artwork
+            .drag_bounded(width, -0.6 * width, count - 2, count);
         let artwork_targets = |h: &mut Home| {
             crate::testing::tree(h, top)
                 .nodes
@@ -453,18 +459,22 @@ mod tests {
         // Neither of the two moving pictures is safe to activate.
         assert!(artwork_targets(&mut h).is_empty());
         h.finish_artwork(width, None);
+        assert_eq!(h.b.cursor(), count - 2);
+        h.now += 500;
+        assert_eq!(artwork_targets(&mut h), [h.b.items()[count - 2].clone()]);
+        h.b.go(count - 1);
+        h.focus
+            .artwork
+            .drag_bounded(width, -0.6 * width, count - 1, count);
+        h.finish_artwork(width, Some(0.));
+        assert_eq!(h.b.tab().as_key(), "sys0");
         assert_eq!(h.b.cursor(), count - 1);
         h.now += 500;
         assert_eq!(artwork_targets(&mut h), [h.b.items()[count - 1].clone()]);
-        h.focus.artwork.drag(width, -0.6 * width);
-        h.finish_artwork(width, Some(0.));
-        assert_eq!(h.b.tab().as_key(), "sys0");
-        assert_eq!(h.b.cursor(), 0);
-        h.now += 500;
-        assert_eq!(artwork_targets(&mut h), [h.b.items()[0].clone()]);
-        h.focus.artwork.drag(width, 0.1 * width);
+        h.b.go(0);
+        h.focus.artwork.drag_bounded(width, 0.1 * width, 0, count);
         h.finish_artwork(width, Some(1200.));
-        assert_eq!(h.b.cursor(), count - 1);
+        assert_eq!(h.b.cursor(), 0);
     }
 
     #[test]

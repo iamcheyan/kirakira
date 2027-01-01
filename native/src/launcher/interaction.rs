@@ -208,6 +208,28 @@ impl Swipe {
         }
         self.pager.drag(width, distance);
     }
+    pub fn drag_bounded(&mut self, width: f32, distance: f32, index: usize, count: usize) {
+        self.pager.selected = index as i32;
+        if self.pager.duration_ms != 0 {
+            self.pager.grab(width);
+        }
+        self.pager.drag_bounded(width, distance, count as i32);
+    }
+    pub fn release_bounded(&mut self, release: SwipeRelease, index: usize) -> i32 {
+        self.released = release.now_ms;
+        self.pager.selected = index as i32;
+        if let Some(speed) = release.velocity {
+            self.pager
+                .release_bounded(release.count as i32, release.width, speed);
+        } else {
+            self.pager.settle(release.count as i32, release.width, 0);
+        }
+        let step = self.pager.last_step;
+        if !release.motion {
+            *self = Self::default();
+        }
+        step
+    }
     pub fn release(
         &mut self,
         SwipeRelease {

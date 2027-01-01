@@ -64,6 +64,16 @@ impl Pager {
         }
     }
 
+    /// Keep a finite list within its first and last page while dragging.
+    pub fn drag_bounded(&mut self, width: f32, distance: f32, pages: i32) {
+        if width <= 0. {
+            return;
+        }
+        let position = self.selected as f32 + self.crossed as f32 - self.offset / width;
+        let target = (position - distance / width).clamp(0., (pages.max(1) - 1) as f32);
+        self.drag(width, (position - target) * width);
+    }
+
     fn draw_from_selection(&mut self, width: f32, distance: f32) {
         self.crossed = 0;
         self.offset = distance;
@@ -82,6 +92,22 @@ impl Pager {
             -1
         };
         self.settle(pages, width, self.crossed.saturating_add(step));
+    }
+
+    pub fn release_bounded(&mut self, pages: i32, width: f32, velocity: f32) {
+        let advance = should_commit_swipe(SwipeKind::Page, self.offset, width, velocity);
+        let extra = if !advance {
+            0
+        } else if self.offset < 0. {
+            1
+        } else {
+            -1
+        };
+        let step = self
+            .crossed
+            .saturating_add(extra)
+            .clamp(-self.selected, pages.max(1) - 1 - self.selected);
+        self.settle(pages, width, step);
     }
 
     fn advance(&mut self, pages: i32, step: i32) {
@@ -133,6 +159,23 @@ impl Pager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_swipes_stop_at_both_ends() {
+        for (index, distance) in [(0, 900.), (2, -900.)] {
+            let mut p = Pager {
+                selected: index,
+                ..Default::default()
+            };
+            p.drag_bounded(500., distance, 3);
+            p.release_bounded(3, 500., distance * 2.);
+            assert_eq!((p.selected, p.last_step, p.offset), (index, 0, 0.));
+        }
+        let mut p = Pager::default();
+        p.drag_bounded(500., -1500., 3);
+        p.release_bounded(3, 500., -1800.);
+        assert_eq!((p.selected, p.last_step), (2, 2));
+    }
 
     #[test]
     fn nonpositive_page_counts_stay_on_page_zero() {

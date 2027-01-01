@@ -324,7 +324,8 @@ impl Navigation {
     pub(super) fn page(&mut self, delta: i32) {
         let pages = self.pages();
         if pages > 1 {
-            let page = (self.page_index() as i64 + delta as i64).rem_euclid(pages as i64) as usize;
+            let page =
+                (self.page_index() as i64 + delta as i64).clamp(0, pages as i64 - 1) as usize;
             self.go((page * self.capacity() + self.cursor % self.capacity())
                 .min(self.row.items.len() - 1));
         }
