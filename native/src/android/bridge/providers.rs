@@ -12,8 +12,14 @@ fn path<'a>(env: &mut Env<'a>, uri: &JObject) -> Result<JString<'a>> {
     env.cast_local::<JString>(value)
 }
 
-pub(super) fn mime<'a>(env: &mut Env<'a>, _: JObject, _: JObject) -> Result<JString<'a>> {
-    env.new_string("application/octet-stream")
+pub(super) fn mime<'a>(env: &mut Env<'a>, _: JObject, uri: JObject) -> Result<JString<'a>> {
+    let path = call!(env, &uri, "getPath", "()Ljava/lang/String;")?.l()?;
+    let path = string(env, path)?;
+    env.new_string(if path.to_ascii_lowercase().ends_with(".mp4") {
+        "video/mp4"
+    } else {
+        "application/octet-stream"
+    })
 }
 
 pub(super) fn query<'a>(

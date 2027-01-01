@@ -51,6 +51,8 @@ pub enum Image {
     Portrait(String),
     Surface(crate::artwork::material::Surface),
     File(PathBuf, u16),
+    Video(PathBuf, u64, u64),
+    VideoPreview(PathBuf, u64, u64),
     Alpha(PathBuf, u16),
     Cover(PathBuf, u16),
     Icon(Component, String),

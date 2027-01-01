@@ -13,4 +13,5 @@ pub mod screenshots;
 pub mod search;
 pub mod shelf;
 pub mod storage;
+pub mod videos;
 pub mod xml;

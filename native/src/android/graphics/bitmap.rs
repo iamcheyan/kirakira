@@ -673,6 +673,20 @@ pub fn load(
             promote = focus;
             decode(env, path, *max as i32, !focus)?
         }
+        Image::Video(path, _, _) => {
+            let Some(frame) = video_frame(env, path, 480, 270)? else {
+                return Ok(None);
+            };
+            promote = false;
+            frame
+        }
+        Image::VideoPreview(path, _, _) => {
+            let Some(frame) = video_frame(env, path, 960, 540)? else {
+                return Ok(None);
+            };
+            promote = false;
+            frame
+        }
         Image::Alpha(path, max) => {
             promote = false;
             let raw = decode(env, path, *max as i32, false)?;
@@ -703,6 +717,46 @@ pub fn load(
         Image::Pdf(path, page, max) => pdf(env, path, *page, *max)?,
     };
     texture(env, image, focus, promote)
+}
+
+fn video_frame<'a>(
+    env: &mut Env<'a>,
+    path: &Path,
+    width: i32,
+    height: i32,
+) -> Result<Option<Bitmap<'a>>> {
+    use jni::JValue::Long;
+    let retriever = new!(env, "android/media/MediaMetadataRetriever", "()V")?;
+    let result = (|| {
+        let name = env.new_string(path.to_string_lossy())?;
+        call!(
+            env,
+            &retriever,
+            "setDataSource",
+            "(Ljava/lang/String;)V",
+            obj(&name)
+        )?;
+        let frame = call!(
+            env,
+            &retriever,
+            "getScaledFrameAtTime",
+            "(JIII)Landroid/graphics/Bitmap;",
+            Long(-1),
+            Int(2),
+            Int(width),
+            Int(height)
+        )?
+        .l()?;
+        if frame.is_null() {
+            Ok(None)
+        } else {
+            Ok(Some(env.cast_local::<Bitmap>(frame)?))
+        }
+    })();
+    cleanup(env, |env| {
+        call!(env, &retriever, "release", "()V").map(drop)
+    });
+    result
 }
 fn pdf_open<'a>(env: &mut Env<'a>, path: &Path) -> Result<JObject<'a>> {
     let name = env.new_string(path.to_string_lossy())?;
