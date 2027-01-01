@@ -269,6 +269,7 @@ pub fn dispatch(
                         Link::Activity => E::ActivityLog,
                         Link::Manage => E::Manage,
                         Link::Displays => E::Displays,
+                        Link::ScreenBrightness => E::Quick(panels::quick::Action::Screens),
                         Link::Brightness => E::Quick(panels::quick::Action::Link),
                         Link::Roots => E::Choose,
                         Link::Import => E::Backup(panels::Document::Import),

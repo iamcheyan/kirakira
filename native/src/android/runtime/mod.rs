@@ -651,6 +651,7 @@ impl Runtime {
                     if let Some(c) = &rt.session.companion {
                         hw.brightness = c.light.percent();
                     }
+                    hw.secondary_brightness = rt.h.hw.secondary_brightness;
                     let write_changed = rt.h.hw.write_settings != hw.write_settings;
                     let access_changed = rt.h.hw.file_access != hw.file_access;
                     let changed = hw != rt.h.hw;

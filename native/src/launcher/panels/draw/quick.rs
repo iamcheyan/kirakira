@@ -2,6 +2,10 @@ use super::*;
 use crate::launcher::panels::quick;
 
 pub(super) fn controls(d: &mut Draw, h: &Home, q: &Controls) {
+    if q.screens {
+        screen_controls(d, h, q);
+        return;
+    }
     let p = d.p;
     let hw = &h.hw;
     let row_step = 152.;
@@ -60,6 +64,88 @@ pub(super) fn controls(d: &mut Draw, h: &Home, q: &Controls) {
         .meta(hint)
         .draw(d, r, &buttons);
 }
+fn screen_controls(d: &mut Draw, h: &Home, q: &Controls) {
+    let p = d.p;
+    let r = Rect::centered(
+        d.panel.w * 0.5,
+        d.panel.h * 0.5,
+        d.panel.pick(1240., 1150.),
+        510. + ACTION_BAR_HEIGHT,
+    );
+    d.sheet(r);
+    heading(d, r, "Screen brightness");
+    let buttons = ButtonStyle::read(h);
+    for (i, name) in ["Main screen", "Second screen"].into_iter().enumerate() {
+        let y = r.t + 112. + i as f32 * 162.;
+        let card = Rect::new(r.l + 33., y, r.r - 33., y + 147.);
+        let percent = if i == 0 {
+            Some(h.hw.brightness)
+        } else {
+            h.hw.secondary_brightness
+        };
+        let Some(percent) = percent else {
+            d.round(card, 30., p.tile);
+            d.fit(
+                name,
+                (card.l + 48., y + 54.),
+                TextStyle::bold(35., p.ink, Align::Left),
+                card.w() - 96.,
+            );
+            d.fit(
+                "Independent brightness unavailable",
+                (card.l + 48., y + 108.),
+                TextStyle::new(30., p.muted, Weight::Normal, Align::Left),
+                card.w() - 96.,
+            );
+            continue;
+        };
+        let value = format!("{percent}%");
+        let spec = SliderCard {
+            icon: "sun-duotone",
+            name,
+            label: format!("{name} brightness, {value}"),
+            value,
+            slider: Slider::new(crate::device::Hardware::MIN_BRIGHTNESS, percent),
+            color: p.toolbar[1],
+            text: "Access",
+            action: if i == 0 {
+                "Brightness access"
+            } else {
+                "Game management access"
+            }
+            .into(),
+            checked: None,
+            button: if i == 0 {
+                !h.hw.write_settings
+            } else {
+                h.info.access != crate::launcher::pages::Access::Ready
+            },
+        };
+        draw_slider_card(d, card, i, q.index == i, spec, &buttons, h.focus.pressed);
+    }
+    let notice = if !h.hw.write_settings {
+        Some("Allow system settings access to adjust brightness")
+    } else if h.hw.secondary_brightness.is_some()
+        && h.info.access != crate::launcher::pages::Access::Ready
+    {
+        Some("Connect Game management to adjust second screen brightness")
+    } else {
+        None
+    };
+    if let Some(notice) = notice {
+        d.fit(
+            notice,
+            (r.l + 48., r.t + 475.),
+            TextStyle::new(30., p.muted, Weight::Normal, Align::Left),
+            r.w() - 96.,
+        );
+    }
+    let back = ActionKey::new(Some(Button::Cancel), "Back", Hit::Shade, "Back")
+        .state(KeyState::touch(h.focus.pressed == Hit::Shade));
+    ActionBar::new(Some(back), &[])
+        .meta(d.controller.then_some("Left / Right  ·  Adjust brightness"))
+        .draw(d, r, &buttons);
+}
 struct SliderCard {
     icon: &'static str,
     name: &'static str,
@@ -70,6 +156,7 @@ struct SliderCard {
     text: &'static str,
     action: String,
     checked: Option<bool>,
+    button: bool,
 }
 impl SliderCard {
     fn volume(h: &Home, color: Color) -> Self {
@@ -91,6 +178,7 @@ impl SliderCard {
             text,
             action: text.into(),
             checked: Some(hw.muted),
+            button: true,
         }
     }
     fn brightness(h: &Home, q: &Controls, color: Color) -> Self {
@@ -114,7 +202,9 @@ impl SliderCard {
         } else {
             format!("{scope}, {value}")
         };
-        let (text, action, checked) = if !hw.write_settings {
+        let (text, action, checked) = if h.dual && !q.companion {
+            ("Screens", "Screen brightness".into(), None)
+        } else if !hw.write_settings {
             ("Access", "Brightness access".into(), None)
         } else if dual {
             let text = if linked { "Unlink" } else { "Link" };
@@ -136,6 +226,7 @@ impl SliderCard {
             text,
             action,
             checked,
+            button: true,
         }
     }
 }
@@ -160,6 +251,7 @@ fn draw_slider_card(
         text,
         action,
         checked,
+        button: show_button,
     } = spec;
     if selected && d.show_focus {
         d.focus(card, 30.);
@@ -176,16 +268,24 @@ fn draw_slider_card(
         TextStyle::bold(35., d.foreground(selected, p.ink), Align::Left),
         340.,
     );
+    let end = if show_button {
+        button.l - 40.
+    } else {
+        card.r - 48.
+    };
     d.fit(
         &value,
-        (button.l - 40., y + 61.),
+        (end, y + 61.),
         TextStyle::bold(35., d.foreground(selected, p.muted), Align::Right),
         216.,
     );
-    let zone = Rect::new(x, y + 74., button.l - 40., y + 136.);
+    let zone = Rect::new(x, y + 74., end, y + 136.);
 
     let node = Node::new(Hit::Slider(i), zone, label).selected(selected);
     d.slider(node, slider, color, (18., p.tile));
+    if !show_button {
+        return;
+    }
     let state = KeyState::touch(pressed == Hit::Action(i));
     if selected {
         buttons.key(d, Button::Confirm, text, button, state);

@@ -1083,3 +1083,31 @@ fn active_search_filter_keeps_checkmark_while_keyboard_is_focused() {
         1
     );
 }
+
+#[test]
+fn screen_brightness_controls_adjust_each_display_independently() {
+    let mut h = home(true);
+    h.hw.write_settings = true;
+    h.info.access = crate::launcher::pages::Access::Ready;
+    h.hw.brightness = 40;
+    h.hw.secondary_brightness = Some(25);
+    let mut sheets = Sheets::default();
+    let sheet = quick::sheet(&h, quick::Source::Screens);
+    sheets.push(&mut h, sheet);
+    let tree = overlay(&h, &mut sheets);
+    for (index, percent, secondary) in [(0, 65, false), (1, 35, true)] {
+        assert!(tree.nodes.iter().any(|n| n.hit == Hit::Slider(index)));
+        assert_eq!(
+            sheets.hit(&mut h, Hit::Slider(index), Gesture::Set(percent)),
+            ResultAction::Command(
+                Command::Quick(quick::Action::ScreenBrightness { secondary, percent }),
+                String::new()
+            )
+        );
+    }
+    h.hw.write_settings = false;
+    assert_eq!(
+        sheets.hit(&mut h, Hit::Slider(0), Gesture::Set(50)),
+        ResultAction::Command(Command::Quick(quick::Action::Access), String::new())
+    );
+}

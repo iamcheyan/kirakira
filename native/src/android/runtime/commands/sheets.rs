@@ -9,6 +9,8 @@ use crate::{
     },
     players::intent::Intent,
 };
+use std::sync::atomic::{AtomicU64, Ordering};
+static BRIGHTNESS_REVISION: AtomicU64 = AtomicU64::new(0);
 impl Runtime {
     pub(super) fn submit(&mut self, env: &mut Env) -> Result<()> {
         match self.forms.sheets.submit(&mut self.h) {
@@ -39,10 +41,118 @@ impl Runtime {
         }
         Ok(())
     }
+    fn open_screen_brightness(&mut self, env: &mut Env) -> Result<()> {
+        let display = self.rig.displays[1]
+            .as_ref()
+            .map(|d| d.id)
+            .filter(|id| *id > 0);
+        if display.is_none() {
+            self.h.hw.secondary_brightness = None;
+            return Ok(());
+        }
+        self.h.hw.secondary_brightness.get_or_insert(50);
+        let (Some(display), Some(backend)) =
+            (display, self.session.games.management.connection.clone())
+        else {
+            return Ok(());
+        };
+        let revision = BRIGHTNESS_REVISION.load(Ordering::Relaxed);
+        let (id, main) = (self.host.id, self.host.main.clone());
+        self.host.worker.post(env, move |env| {
+            let level = backend.read_brightness(env, display);
+            main.post(env, move |env| {
+                Runtime::with(env, id, (), |env, rt| {
+                    if let Some(level) = level
+                        && BRIGHTNESS_REVISION.load(Ordering::Relaxed) == revision
+                        && rt.rig.displays[1].as_ref().is_some_and(|d| d.id == display)
+                    {
+                        rt.h.hw.secondary_brightness = Some(level);
+                        rt.changed(env)?;
+                    }
+                    Ok(())
+                })
+            })
+        })
+    }
+    fn secondary_screen_brightness(&mut self, env: &mut Env, percent: i32) -> Result<()> {
+        static WRITES: jobs::Serial = jobs::Serial::new();
+        let Some(_) = self.h.hw.secondary_brightness else {
+            return self.message(env, "Independent brightness is unavailable.");
+        };
+        let Some(backend) = self.session.games.management.connection.clone() else {
+            self.message(env, "Connect Game management to adjust the second screen.")?;
+            return self.check_management(env);
+        };
+        let Some(display) = self.rig.displays[1]
+            .as_ref()
+            .map(|d| d.id)
+            .filter(|id| *id > 0)
+        else {
+            return self.message(env, "Second display is unavailable.");
+        };
+        let revision = BRIGHTNESS_REVISION.fetch_add(1, Ordering::Relaxed) + 1;
+        self.h.hw.secondary_brightness = Some(percent);
+        let (id, main) = (self.host.id, self.host.main.clone());
+        self.host.main.delay(env, 140, move |env| {
+            if BRIGHTNESS_REVISION.load(Ordering::Relaxed) != revision {
+                return Ok(());
+            }
+            WRITES.post(env, move |env| {
+                if BRIGHTNESS_REVISION.load(Ordering::Relaxed) != revision {
+                    return Ok(());
+                }
+                let success = backend.secondary_brightness(env, display, percent);
+                main.post(env, move |env| {
+                    Runtime::with(env, id, (), |env, rt| {
+                        if BRIGHTNESS_REVISION.load(Ordering::Relaxed) != revision {
+                            return Ok(());
+                        }
+                        if !success {
+                            rt.message(env, "Could not change second screen brightness. Check Game management access.")?;
+                            rt.open_screen_brightness(env)?;
+                        }
+                        rt.changed(env)
+                    })
+                })
+            })
+        })
+    }
     pub fn quick_action(&mut self, env: &mut Env, a: Action) -> Result<()> {
         use Action::*;
         use TileAction::*;
         match a {
+            Screens => {
+                self.open_screen_brightness(env)?;
+                let sheet = panels::quick::sheet(&self.h, panels::quick::Source::Screens);
+                self.forms.sheets.push(&mut self.h, sheet);
+            }
+            Access => self.request_write(env)?,
+            ManageAccess => self.setup_management(env)?,
+            ScreenBrightness { secondary, percent } => {
+                if !secondary && !self.h.hw.write_settings {
+                    return self.request_write(env);
+                }
+                let percent = percent.clamp(crate::device::Hardware::MIN_BRIGHTNESS, 100);
+                if secondary {
+                    self.secondary_screen_brightness(env, percent)?;
+                } else {
+                    let success = maybe(env, |e| {
+                        hardware::brightness(e, &self.host.activity, percent)
+                    })
+                    .unwrap_or(false);
+                    if success {
+                        if self.rig.brightness_override.is_some() {
+                            self.window_level(env, None)?;
+                        }
+                        self.h.hw.brightness = percent;
+                    } else {
+                        self.message(
+                            env,
+                            "This screen's brightness setting could not be changed.",
+                        )?;
+                    }
+                }
+            }
             Volume(_) | Mute => {
                 let level = if let Volume(v) = a {
                     hardware::Volume::Set(v)

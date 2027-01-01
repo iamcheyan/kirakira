@@ -100,6 +100,7 @@ pub enum Link {
     Manage,
     Displays,
     Brightness,
+    ScreenBrightness,
     RefreshSound,
 }
 
@@ -616,6 +617,8 @@ fn system_items(h: &Home) -> Vec<Item> {
         );
     }
     items.extend([
+        Item::link("sun-duotone", "Screen brightness", Link::ScreenBrightness)
+            .hint("Adjust the brightness of each screen"),
         ToggleSpec::new("swapAB")
             .item(h, "swap", "Swap A / B buttons", false)
             .hint("Switch the select and back buttons"),
