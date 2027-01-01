@@ -201,6 +201,10 @@ impl Stage {
             tint,
         } = copy;
         let p = d.p;
+        if p.shelf() && !self.single && image.is_none() {
+            self.centered_shortcut(d, title, detail, tint, face);
+            return;
+        }
         if let Some(img) = image {
             self.photo(d, img);
             if self.single {
@@ -271,6 +275,36 @@ impl Stage {
                 width,
             );
         }
+    }
+    /// The shelf themes show one large card on a quiet background.
+    fn centered_shortcut(
+        &self,
+        d: &mut Draw,
+        title: &str,
+        detail: &str,
+        tint: Color,
+        face: impl FnOnce(&mut Draw, Rect),
+    ) {
+        let p = d.p;
+        let (x, y) = (d.panel.w * 0.5, self.h * 0.43);
+        let size = d.panel.pick(380., 340.);
+        d.glow(x, y, size * 1.25, alpha(tint, p.pick(46, 40)));
+        face(d, Rect::square(x, y, size));
+        let label = d.panel.pick(60., 52.);
+        let baseline = y + size * 0.5 + label * 1.9;
+        let width = d.panel.w - 180.;
+        d.fit(
+            title,
+            (x, baseline),
+            TextStyle::bold(label, p.ink, Align::Center),
+            width,
+        );
+        d.fit(
+            detail,
+            (x, baseline + label * 1.05),
+            TextStyle::bold(label * 0.6, p.muted, Align::Center),
+            width,
+        );
     }
     fn selected_shortcut(&self, d: &mut Draw, item: &Entry, photo: Option<&Image>) {
         let tint = if let Some(section) = item.setting() {

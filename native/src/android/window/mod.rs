@@ -225,20 +225,28 @@ pub fn immersive(env: &mut Env, host: &JObject) -> Result<()> {
     }
     Ok(())
 }
-pub fn clear_window_background(env: &mut Env, host: &JObject) {
-    maybe(env, |env| {
-        let w = window(env, host)?;
-        if !w.is_null() {
-            call!(
-                env,
-                &w,
-                "setBackgroundDrawable",
-                "(Landroid/graphics/drawable/Drawable;)V",
-                obj(&JObject::null())
-            )?;
-        }
-        Ok(())
-    });
+pub fn opaque_window_background(env: &mut Env, host: &JObject) -> Result<()> {
+    let w = window(env, host)?;
+    if !w.is_null() {
+        // The board paints the theme. Keep an opaque fallback behind it so
+        // window transitions cannot reveal the previous Home or wallpaper.
+        let background = new!(
+            env,
+            "android/graphics/drawable/ColorDrawable",
+            "(I)V",
+            Int(0xff000000u32 as i32)
+        )?;
+        call!(
+            env,
+            &w,
+            "setBackgroundDrawable",
+            "(Landroid/graphics/drawable/Drawable;)V",
+            obj(&background)
+        )?;
+        // PixelFormat.OPAQUE
+        call!(env, &w, "setFormat", "(I)V", Int(-1))?;
+    }
+    Ok(())
 }
 pub fn finish(env: &mut Env, activity: &JObject) -> Result<()> {
     call!(env, activity, "finish", "()V")?;
@@ -386,7 +394,7 @@ impl Display {
         let (mut metrics, _) = metrics(env, activity)?;
         metrics.external = id != 0;
         surface.mount(env, activity)?;
-        clear_window_background(env, activity);
+        opaque_window_background(env, activity)?;
         immersive(env, activity)?;
         Ok(Self {
             id,
@@ -435,7 +443,7 @@ impl Display {
         let (metrics, _) = metrics(env, &ctx)?;
         let mut surface = Surface::new(env, &ctx, host, 1)?;
         surface.mount(env, &dialog)?;
-        clear_window_background(env, &dialog);
+        opaque_window_background(env, &dialog)?;
         call!(env, &dialog, "show", "()V")?;
         immersive(env, &dialog)?;
         Ok(Self {

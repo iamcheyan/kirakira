@@ -112,6 +112,15 @@ impl Surface {
         )?;
         call!(env, &view, "setImportantForAccessibility", "(I)V", Int(1))?;
         call!(env, &view, "setFocusableInTouchMode", "(Z)V", Bool(true))?;
+        // The board paints its own cursor. Android's default highlight would
+        // wash the whole screen with translucent white while it has focus.
+        call!(
+            env,
+            &view,
+            "setDefaultFocusHighlightEnabled",
+            "(Z)V",
+            Bool(false)
+        )?;
         let overlay = maybe(env, |env| {
             let v = new!(
                 env,
