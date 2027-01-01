@@ -8,6 +8,39 @@ use crate::library::browser::Location;
 use crate::{input::Key, library::search};
 
 impl Home {
+    /// Keep the grid and the other display on the same item during a touch swipe.
+    pub fn select_swiped_item(&mut self, target: usize) -> bool {
+        if self.b.tab() == &crate::library::browser::Tab::Videos {
+            if self.videos.is_empty() {
+                return false;
+            }
+            let target = target.min(self.videos.len() - 1);
+            if target == self.video_cursor {
+                return false;
+            }
+            let grid = super::video_grid::VideoGrid::new(self.panel());
+            let from = self.video_cursor / grid.capacity();
+            let to = target / grid.capacity();
+            self.video_cursor = target;
+            self.clear_focus();
+            if from != to {
+                self.video_turn(from, to, grid.pages(self.videos.len()));
+            }
+        } else {
+            if target >= self.b.items_count() || target == self.b.cursor() || self.b.moving() {
+                return false;
+            }
+            let from = self.b.page_index();
+            self.b.go(target);
+            self.clear_focus();
+            if from != self.b.page_index() {
+                self.turn(from, 0);
+            }
+        }
+        self.sound(Cue::Focus, 0);
+        true
+    }
+
     fn controls(&self) -> Controls {
         Controls::for_browser(self.layout(), &self.b)
     }

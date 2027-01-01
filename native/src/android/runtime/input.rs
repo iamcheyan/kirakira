@@ -67,9 +67,20 @@ pub struct Pointer {
     time: i64,
     velocity: f32,
     drag: DragState,
+    item_origin: Option<usize>,
     pub(super) down: bool,
 }
 
+/// Map a finger's displacement to a bounded item index. The initial dead zone
+/// keeps a short tap from changing focus.
+fn swiped_item(origin: usize, count: usize, distance: f32, pitch: f32) -> usize {
+    if count == 0 || pitch <= 0. {
+        return origin;
+    }
+    let steps = ((distance.abs() / pitch) + 0.65).floor() as i64;
+    let delta = if distance > 0. { -steps } else { steps };
+    (origin as i64 + delta).clamp(0, count as i64 - 1) as usize
+}
 impl Pointer {
     fn row_delta(&mut self, y: f32, height: f32) -> isize {
         let delta = ((self.y - y) / height) as isize;
@@ -569,7 +580,25 @@ impl Runtime {
                 DragState::Vertical
             };
             self.h.focus.pressed = Hit::None;
-            if t.drag == DragState::Horizontal && grid {
+            if t.drag == DragState::Horizontal
+                && library
+                && !self.h.b.moving()
+                && ((slot == 1
+                    && grid
+                    && t.y >= panel.header_height()
+                    && t.y < panel.dock()
+                    && matches!(t.hit, Hit::Tile(_) | Hit::Video(_) | Hit::None))
+                    || (artwork
+                        && !self.h.b.tray_focused()
+                        && (slot == 1 || self.h.b.tab() == &crate::library::browser::Tab::Videos)))
+            {
+                t.item_origin = Some(if self.h.b.tab() == &crate::library::browser::Tab::Videos {
+                    self.h.video_cursor
+                } else {
+                    self.h.b.cursor()
+                });
+            }
+            if t.drag == DragState::Horizontal && grid && t.item_origin.is_none() {
                 if self.h.b.tab() == &crate::library::browser::Tab::Videos {
                     let g = crate::launcher::video_grid::VideoGrid::new(self.h.panel());
                     self.h.focus.pager.selected = (self.h.video_cursor / g.capacity()) as i32;
@@ -579,8 +608,31 @@ impl Runtime {
                 }
             }
         }
+        let item_swipe = t.item_origin.is_some();
+        let mut item_changed = false;
+        if let Some(origin) = t.item_origin {
+            let videos = self.h.b.tab() == &crate::library::browser::Tab::Videos;
+            let count = if videos {
+                self.h.videos.len()
+            } else {
+                self.h.b.items_count()
+            };
+            let pitch = if grid {
+                if videos {
+                    let g = crate::launcher::video_grid::VideoGrid::new(panel);
+                    g.width + g.column_gap
+                } else {
+                    panel.w / self.h.b.grid().columns as f32
+                }
+            } else {
+                panel.w
+            };
+            let target = swiped_item(origin, count, dx, pitch);
+            item_changed = self.h.select_swiped_item(target);
+        }
         if t.drag == DragState::Horizontal
             && grid
+            && !item_swipe
             && self.h.b.tab() == &crate::library::browser::Tab::Videos
         {
             let g = crate::launcher::video_grid::VideoGrid::new(self.h.panel());
@@ -592,6 +644,7 @@ impl Runtime {
         }
         if t.drag == DragState::Horizontal
             && grid
+            && !item_swipe
             && self.h.b.pages() > 1
             && self.h.b.tab() != &crate::library::browser::Tab::Videos
         {
@@ -603,6 +656,7 @@ impl Runtime {
         }
         if t.drag == DragState::Horizontal
             && artwork
+            && !item_swipe
             && self.h.b.highlighted_row().0.len() > 1
         {
             let (row, index) = self.h.b.highlighted_row();
@@ -660,7 +714,7 @@ impl Runtime {
         t.last_x = x;
         t.last_y = y;
         t.time = time;
-        if preview_changed {
+        if preview_changed || item_changed {
             self.redraw(env)?;
         } else {
             surface.invalidate(env)?;
@@ -695,7 +749,11 @@ impl Runtime {
         self.h.focus.pressed = Hit::None;
         self.h.now = time;
         let velocity = (!cancel).then_some(if time - t.time > 100 { 0. } else { t.velocity });
-        if t.drag == DragState::Horizontal
+        if let Some(origin) = t.item_origin {
+            if cancel {
+                self.h.select_swiped_item(origin);
+            }
+        } else if t.drag == DragState::Horizontal
             && grid
             && self.h.b.tab() == &crate::library::browser::Tab::Videos
         {
@@ -768,5 +826,20 @@ impl Runtime {
         }
         self.changed(env)?;
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod swipe_tests {
+    use super::swiped_item;
+
+    #[test]
+    fn swipe_focus_tracks_distance_and_stops_at_edges() {
+        assert_eq!(swiped_item(2, 6, -20., 100.), 2);
+        assert_eq!(swiped_item(2, 6, -40., 100.), 3);
+        assert_eq!(swiped_item(2, 6, -145., 100.), 4);
+        assert_eq!(swiped_item(2, 6, 45., 100.), 1);
+        assert_eq!(swiped_item(2, 6, 900., 100.), 0);
+        assert_eq!(swiped_item(2, 6, -900., 100.), 5);
     }
 }
